@@ -182,6 +182,9 @@ impl PoolContents {
     ) {
         self.num_being_created -= 1;
         self.satisfy_request(conn_impl_result);
+        if self.num_being_created > 0 {
+            self.send_manager_request(PoolManagerRequest::GrowPool);
+        }
         self.notify_manager();
     }
 
