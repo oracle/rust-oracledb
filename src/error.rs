@@ -42,6 +42,7 @@ use crate::response::ResponseLocation;
 #[non_exhaustive]
 pub enum ErrorKind {
     ArrowOperation,
+    AuthRequiresTcps,
     CallTimeoutExceeded,
     CannotConvertToArrowDecimal(String, u8, i8),
     ColumnTruncated(usize, usize),
@@ -88,6 +89,7 @@ pub enum ErrorKind {
     PoolIncrementZero,
     PoolMaxInvalid,
     PoolNotOpen,
+    PrivateKeyInvalid(String),
     ServerVersionNotSupported,
     StreamOperation,
     TlsOperation,
@@ -203,6 +205,9 @@ impl fmt::Display for Error {
             ErrorKind::ArrowOperation => {
                 fmt.write_str("Arrow operation failed")?
             }
+            ErrorKind::AuthRequiresTcps => fmt.write_str(
+                "authentication requires use of the tcps protocol",
+            )?,
             ErrorKind::CallTimeoutExceeded => {
                 fmt.write_str("the configured call timeout was exceeded")?
             }
@@ -383,6 +388,10 @@ impl fmt::Display for Error {
             ErrorKind::ServerVersionNotSupported => fmt.write_str(
                 "connections to this database server are not supported",
             )?,
+            ErrorKind::PrivateKeyInvalid(s) => write!(
+                fmt,
+                "private key for OCI IAM token authentication is invalid: {s}"
+            )?,
             ErrorKind::StreamOperation => {
                 fmt.write_str("stream operation failed")?
             }
@@ -511,6 +520,10 @@ impl Error {
             cause,
             backtrace: std::backtrace::Backtrace::capture(),
         }))
+    }
+
+    pub(crate) fn auth_requires_tcps() -> Self {
+        Self::new(ErrorKind::AuthRequiresTcps, None)
     }
 
     #[cfg(feature = "arrow")]
@@ -781,6 +794,10 @@ impl Error {
 
     pub(crate) fn pool_not_open() -> Error {
         Error::new(ErrorKind::PoolNotOpen, None)
+    }
+
+    pub(crate) fn private_key_invalid(reason: String) -> Error {
+        Error::new(ErrorKind::PrivateKeyInvalid(reason), None)
     }
 
     pub(crate) fn server_version_not_supported() -> Error {

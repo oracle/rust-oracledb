@@ -28,6 +28,7 @@
 // Main module for the config submodule.
 //-----------------------------------------------------------------------------
 
+mod auth_type;
 mod base;
 mod connect_options;
 mod connect_string_parser;
@@ -35,6 +36,7 @@ pub(crate) mod defaults;
 mod pool_config;
 mod tnsnames_file_parser;
 
+pub(crate) use auth_type::AuthType;
 pub use base::Config;
 pub(crate) use connect_options::Address;
 pub(crate) use connect_options::Description;

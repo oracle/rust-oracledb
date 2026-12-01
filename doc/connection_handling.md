@@ -443,6 +443,97 @@ println!("PROXY_USER:   {}", proxy_user);   // PROXY_USER:   MYPROXYUSER
 println!("SESSION_USER: {}", session_user); // SESSION_USER: MYSESSIONUSER
 ```
 
+### <a name="tokenauth"></a> 2.4.3 Token-Based Authentication
+
+Token Authentication allows users to connect to a database by using an
+authentication token without having to enter a database username and password.
+The authentication token must be valid for the connection to be successful.
+
+The two token authentication methods supported by rust-oracledb are
+[Oracle Cloud Infrastructure (OCI) Identity and Access Management (IAM)](#ociiamtokenauth)
+and [Open Authorization (OAuth) 2.0](#oauthtokenauth).
+
+#### <a name="ociiamtokenauth"></a> 2.4.3.1 OCI IAM Token-Based Authentication
+
+Token-based authentication allows Oracle Cloud Infrastructure (OCI) users to
+authenticate to Oracle Database with Oracle Identity Access Management (IAM)
+tokens.
+
+Your application must obtain a valid security token and its associated
+PEM-encoded private key through your OCI IAM authentication setup whenever it
+needs to create a connection.
+
+Rust-oracledb can use OCI IAM tokens to create standalone connections and
+connection pools.
+
+To create a standalone connection, set the OCI IAM token and the PEM-encoded
+private key in
+[Config::set_token_and_private_key()](crate::Config::set_token_and_private_key).
+For example:
+
+```rust
+let config = Config::default()
+    .set_token_and_private_key(iam_token, private_key_pem)
+    .set_connect_string("localhost:1521/orclpdb")?;
+
+let connection = oracledb::connect(config)?;
+```
+
+The token and private key must be non-empty. Rust-oracledb uses the private key
+to sign the authentication request.
+
+To create a connection pool, set the OCI IAM token and the PEM-encoded
+private key in
+[PoolConfig::set_token_and_private_key()](crate::PoolConfig::set_token_and_private_key).
+For example:
+
+```rust
+let pool_config = PoolConfig::default()
+    .set_token_and_private_key(iam_token, private_key_pem)
+    .set_connect_string("localhost:1521/orclpdb")?;
+
+let pool = oracledb::create_pool(pool_config)?;
+```
+
+#### <a name="oauthtokenauth"></a> 2.4.3.2 OAuth 2.0 Token-Based Authentication
+
+Oracle Cloud Infrastructure (OCI) users can be centrally managed in a Microsoft
+Entra ID service. Open Authorization (OAuth 2.0) token authentication allows
+users to authenticate to Oracle Database using Entra ID OAuth2 tokens. Ensure
+that you have a Microsoft Azure account and your Oracle Database is registered
+with Microsoft Entra ID. See
+[Configuring the Oracle Database for Microsoft Entra ID Integration](#entraid)
+for more information.
+
+Your application must obtain a valid OAuth 2.0 access token from your identity
+provider whenever it needs to create a connection.
+
+Rust-oracledb can use OAuth 2.0 tokens to create standalone connections and
+connection pools.
+
+To create a standalone connection, set the OAuth 2.0 token in
+[Config::set_token()](crate::Config::set_token). For example:
+
+```rust
+let config = Config::default()
+    .set_token(&oauth_token)
+    .set_connect_string("localhost:1521/orclpdb")?;
+
+let connection = oracledb::connect(config)?;
+```
+
+To create a connection pool, set the OAuth 2.0 token in
+[PoolConfig::set_token_and_private_key()](crate::PoolConfig::set_token_and_private_key).
+For example:
+
+```rust
+let pool_config = PoolConfig::default()
+    .set_token(&oauth_token)
+    .set_connect_string("localhost:1521/orclpdb")?;
+
+let pool = oracledb::create_pool(pool_config)?;
+```
+
 ## <a name="connpooling"></a> 2.5 Connection Pooling
 
 Connection pooling can significantly improve application performance and
@@ -1100,6 +1191,7 @@ location in the
 [Database Authentication of Users]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-1F783131-CD1C-4EA0-9300-C132651B0700
 [easy-connect]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-59956F00-4996-4943-8D8B-9720DC67AD5D
 [easy-connect-plus]: https://download.oracle.com/ocomdocs/global/Oracle-Net-Easy-Connect-Plus.pdf
+[entraid]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-0A60F22D-56A3-408D-8EC8-852C38C159C0
 [https-proxy]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-C672E92D-CE32-4759-9931-92D7960850F7
 [https-proxy-port]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-E69D27B7-2B59-4946-89B3-5DDD491C2D9A
 [idletime]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-ABC7AE4D-64A8-4EA9-857D-BEF7300B64C3

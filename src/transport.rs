@@ -35,6 +35,15 @@ use std::os::unix::io::AsRawFd;
 #[cfg(windows)]
 use std::os::windows::io::AsRawSocket;
 
+use std::cmp::min;
+use std::env;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::SocketAddr;
+use std::net::TcpStream;
+use std::path::Path;
+use std::sync::Arc;
+
 use pkcs8::DecodePrivateKey;
 use rustls::ClientConfig as TlsClientConfig;
 use rustls::ClientConnection as TlsClientConnection;
@@ -44,14 +53,6 @@ use rustls::pki_types::CertificateDer;
 use rustls::pki_types::PrivateKeyDer;
 use rustls::pki_types::pem::PemObject;
 use rustls::sign::CertifiedKey;
-
-use std::cmp::min;
-use std::env;
-use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::path::Path;
-use std::sync::Arc;
 
 use crate::config::Address;
 use crate::config::Config;
@@ -112,6 +113,15 @@ impl LowLevelTransport {
         };
         let tls_stream = rustls::StreamOwned::new(conn, stream);
         Ok(Self::Tls(Box::new(tls_stream)))
+    }
+
+    /// Returns the address of the database to which the low level transport is
+    /// connected.
+    fn peer_addr(&self) -> Result<SocketAddr, Error> {
+        match self {
+            Self::Tcp(s) => Ok(s.peer_addr()?),
+            Self::Tls(s) => Ok(s.sock.peer_addr()?),
+        }
     }
 
     /// Reads bytes from the low level transport and returns the number of
@@ -390,6 +400,15 @@ impl Transport {
             print_packets: env::var_os("RSO_DEBUG_PACKETS").is_some(),
             op_num: 0,
         }
+    }
+
+    /// Returns the address of the database to which the transport is
+    /// connected.
+    pub(crate) fn peer_addr(&self) -> Result<SocketAddr, Error> {
+        self.low_level_transport
+            .as_ref()
+            .ok_or_else(Error::not_connected)
+            .and_then(|t| t.peer_addr())
     }
 
     /// Reads data from the database and returns a single packet, or an error

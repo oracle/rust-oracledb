@@ -661,17 +661,21 @@ impl Client {
         old_password: &str,
         new_password: &str,
     ) -> Result<(), Error> {
-        let mut temp_config = self
-            .config
-            .clone()
-            .set_password(old_password)
-            .set_new_password(new_password);
-        mem::swap(&mut temp_config, &mut self.config);
-        let mut auth_message = AuthMessage::new();
-        auth_message.set_combo_key(self.combo_key.as_ref().unwrap());
-        let result = self.process_message(&mut auth_message);
-        mem::swap(&mut temp_config, &mut self.config);
-        result.map(|_| ())
+        if let Some(user) = self.config.user() {
+            let mut temp_config = self.config.clone().set_new_credentials(
+                user,
+                old_password,
+                new_password,
+            );
+            mem::swap(&mut temp_config, &mut self.config);
+            let mut auth_message = AuthMessage::new();
+            auth_message.set_combo_key(self.combo_key.as_ref().unwrap());
+            let result = self.process_message(&mut auth_message);
+            mem::swap(&mut temp_config, &mut self.config);
+            result.map(|_| ())
+        } else {
+            Err(Error::no_credentials())
+        }
     }
 
     /// Removes any Deep Data Security context stored on this client/session.
@@ -714,7 +718,7 @@ impl Client {
         for option in options.iter() {
             match option.connect(self) {
                 Ok(_) => {
-                    return self.connect_phase_two();
+                    return self.connect_phase_two(option.description());
                 }
                 Err(err) => {
                     result = Err(err);
@@ -789,15 +793,25 @@ impl Client {
 
     /// Performs the second phase of connecting to the database. Any errors
     /// that take place during this phase are returned directly to the caller.
-    pub(crate) fn connect_phase_two(&mut self) -> Result<DbInfo, Error> {
+    pub(crate) fn connect_phase_two(
+        &mut self,
+        description: &Description,
+    ) -> Result<DbInfo, Error> {
         // if fast authentication is possible, use it
         if self.caps.supports_fast_auth() {
             let mut fast_auth_message = FastAuthMessage::new();
+            fast_auth_message.auth_message().prepare_for_logon(
+                &self.transport,
+                &self.config,
+                description,
+            )?;
             self.override_ttc_field_version =
                 constants::FAST_AUTH_TTC_FIELD_VERSION;
             self.process_message(&mut fast_auth_message)?;
             let auth_message = fast_auth_message.auth_message();
-            self.process_message(auth_message)?;
+            if auth_message.resend_needed() {
+                self.process_message(auth_message)?;
+            }
             self.post_connect(auth_message)
 
         // otherwise, do the normal authentication; disable end of response
@@ -808,6 +822,11 @@ impl Client {
             let mut protocol_message = ProtocolMessage::new();
             let mut data_types_message = DataTypesMessage::new();
             let mut auth_message = AuthMessage::new();
+            auth_message.prepare_for_logon(
+                &self.transport,
+                &self.config,
+                description,
+            )?;
             self.process_message(&mut protocol_message)?;
             self.process_message(&mut data_types_message)?;
             self.caps.set_supports_end_of_response(orig_value);

@@ -59,8 +59,8 @@ impl FastAuthMessage {
     }
 
     /// Creates a new FastAuthMessage structure and returns it.
-    pub(crate) fn new() -> FastAuthMessage {
-        FastAuthMessage {
+    pub(crate) fn new() -> Self {
+        Self {
             protocol_message: ProtocolMessage::new(),
             data_types_message: DataTypesMessage::new(),
             auth_message: AuthMessage::new(),

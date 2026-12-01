@@ -823,6 +823,7 @@ impl DescriptionOption {
         description: Description,
         config: &Config,
     ) -> Result<DescriptionOption, Error> {
+        let requires_tcps = config.get_auth_type().requires_tcps();
         let connect_data = description.build_connect_data(config);
         let mut address_options = Vec::<AddressOption>::new();
         let address_lists = calc_active_children(
@@ -839,6 +840,9 @@ impl DescriptionOption {
                 address_list.load_balance(),
             );
             for address in addresses {
+                if address.protocol() != "tcps" && requires_tcps {
+                    return Err(Error::auth_requires_tcps());
+                }
                 let addrs_iter =
                     (address.host(), address.port()).to_socket_addrs()?;
                 for addr in addrs_iter {
@@ -866,6 +870,11 @@ impl DescriptionOption {
             thread::sleep(retry_delay);
         }
         result
+    }
+
+    /// Returns the description associated with the option.
+    pub(crate) fn description(&self) -> &Description {
+        &self.description
     }
 }
 

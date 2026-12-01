@@ -2,6 +2,8 @@
 
 ## rust-oracledb 26.0.0-beta.7 (TBD)
 
+1.  Added support for [token authentication](#tokenauth)
+    ([issue 3](https://github.com/oracle/rust-oracledb/issues/3)).
 1.  Improved performance by reducing the number of copies made and by keeping
     track of successfully decoded TTC messages
     ([issue 73](https://github.com/oracle/rust-oracledb/issues/73) and
@@ -21,6 +23,10 @@
     to accept `impl Into<BindParameters>>` like their equivalents on
     [Connection](crate::Connection)
     ([issue 94](https://github.com/oracle/rust-oracledb/issues/94)).
+1.  Added internal authentication type and removed ``Config::set_user()``,
+    ``Config::set_password()`` and ``Config::set_new_password()`` in favor of
+    [Config::set_credentials()](crate::Config::set_credentials()) and
+    [Config::set_new_credentials()](crate::Config::set_new_credentials()).
 1.  Errors are now returned instead of panicking for unknown packet types,
     non-numeric error codes in refuse packets and requests for Native Network
     Encryption and Data Integrity (NNE)
