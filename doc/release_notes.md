@@ -10,7 +10,8 @@
     [issue 89](https://github.com/oracle/rust-oracledb/issues/89)).
 1.  Added [PoolConfig::set_proxy_user()](crate::PoolConfig::set_proxy_user())
     and improved documentation for
-    [Config::set_user()](crate::Config::set_user()) as recommended
+    [Config::set_credentials()](crate::Config::set_credentials()) as
+    recommended
     ([issue 92](https://github.com/oracle/rust-oracledb/issues/92)).
 1.  [ExecResult::rows_affected()](crate::ExecResult::rows_affected())
     and

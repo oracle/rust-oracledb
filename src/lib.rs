@@ -321,6 +321,7 @@ pub mod guide {
     #![doc = include_str!("../doc/table_of_contents.md")]
     #![doc = include_str!("../doc/introduction.md")]
     #![doc = include_str!("../doc/connection_handling.md")]
+    #![doc = include_str!("../doc/authentication_methods.md")]
     #![doc = include_str!("../doc/sql_execution.md")]
     #![doc = include_str!("../doc/plsql_execution.md")]
     #![doc = include_str!("../doc/bind.md")]

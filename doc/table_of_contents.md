@@ -81,174 +81,182 @@ instead of the mouse.
      - 2.10.2.4 [Using the Easy Connect Syntax with Oracle Autonomous Database](#easyconnectadb)
      - 2.10.2.5 [Creating a PEM File](#createpem)
 
-3. [Executing SQL](#sqlexecution)
+3. [Authentication Options](#authentication_methods)
 
-   3.1 [SELECT Statements](#sqlqueries)
-   - 3.1.1 [Fetching a Single Row](#fetchsinglerow)
-   - 3.1.2 [Fetching Multiple Rows](#fetchmultiplerows)
-   - 3.1.3 [Getting Row Values](#gettingrowvalues)
-   - 3.1.4 [Fetch Data Types](#defaultfetchtypes)
-   - 3.1.5 [Limiting Rows](#rowlimit)
+   3.1 [Database Authentication](#dbauthentication)
+   3.2 [Proxy Authentication](#proxyauth)
+   3.3 [Token-Based Authentication](#tokenauth)
+   - 3.3.1 [OCI IAM Token-Based Authentication](#ociiamtokenauth)
+   - 3.3.2 [OAuth 2.0 Token-Based Authentication](#oauthtokenauth)
 
-   3.2 [INSERT and UPDATE Statements](#dml)
+4. [Executing SQL](#sqlexecution)
 
-   3.3 [Building and Inspecting Statements](#statementbuilding)
-   - 3.3.1 [Inspecting a Statement](#statementinspecting)
+   4.1 [SELECT Statements](#sqlqueries)
+   - 4.1.1 [Fetching a Single Row](#fetchsinglerow)
+   - 4.1.2 [Fetching Multiple Rows](#fetchmultiplerows)
+   - 4.1.3 [Getting Row Values](#gettingrowvalues)
+   - 4.1.4 [Fetch Data Types](#defaultfetchtypes)
+   - 4.1.5 [Limiting Rows](#rowlimit)
 
-   3.4 [Dynamic SQL Construction and Validation](#validatingsql)
-   - 3.4.1 [Quoting SQL Identifiers](#quotenames)
-   - 3.4.2 [Quoting Literals](#quoteliterals)
-   - 3.4.3 [Validating Simple SQL Names](#validatesimplesqlnames)
-   - 3.4.4 [Validating Qualified SQL Names](#validatequalifiedsqlnames)
+   4.2 [INSERT and UPDATE Statements](#dml)
 
-4. [Executing PL/SQL](#plsqlexecution)
+   4.3 [Building and Inspecting Statements](#statementbuilding)
+   - 4.3.1 [Inspecting a Statement](#statementinspecting)
 
-   4.1 [PL/SQL Stored Procedures](#plsqlproc)
+   4.4 [Dynamic SQL Construction and Validation](#validatingsql)
+   - 4.4.1 [Quoting SQL Identifiers](#quotenames)
+   - 4.4.2 [Quoting Literals](#quoteliterals)
+   - 4.4.3 [Validating Simple SQL Names](#validatesimplesqlnames)
+   - 4.4.4 [Validating Qualified SQL Names](#validatequalifiedsqlnames)
 
-   4.2 [PL/SQL Stored Functions](#plsqlfunc)
+5. [Executing PL/SQL](#plsqlexecution)
 
-   4.3 [Anonymous PL/SQL Blocks](#anonplsql)
+   5.1 [PL/SQL Stored Procedures](#plsqlproc)
 
-   4.4 [REF CURSORs](#refcursor)
+   5.2 [PL/SQL Stored Functions](#plsqlfunc)
 
-   4.5 [Passing NULL values to PL/SQL](#plsqlnull)
+   5.3 [Anonymous PL/SQL Blocks](#anonplsql)
 
-   4.6 [Creating Stored Procedures and Packages](#storedprocpkg)
-   - 4.6.1 [PL/SQL Compilation Warnings](#plsqlwarning)
+   5.4 [REF CURSORs](#refcursor)
 
-   4.7 [Using DBMS_OUTPUT](#dbmsoutput)
+   5.5 [Passing NULL values to PL/SQL](#plsqlnull)
 
-   4.8 [Edition-Based Redefinition (EBR)](#ebr)
+   5.6 [Creating Stored Procedures and Packages](#storedprocpkg)
+   - 5.6.1 [PL/SQL Compilation Warnings](#plsqlwarning)
 
-5. [Using Bind Variables](#bind)
+   5.7 [Using DBMS_OUTPUT](#dbmsoutput)
 
-   5.1 [Binding by Name or Position](#binding)
-   - 5.1.1 [Bind by Name](#bindbyname)
-   - 5.1.2 [Bind by Position](#bindbyposition)
+   5.8 [Edition-Based Redefinition (EBR)](#ebr)
 
-   5.2 [Duplicate Bind Variable Placeholders](#dupbindplaceholders)
+6. [Using Bind Variables](#bind)
 
-   5.3 [Bind Direction](#binddir)
+   6.1 [Binding by Name or Position](#binding)
+   - 6.1.1 [Bind by Name](#bindbyname)
+   - 6.1.2 [Bind by Position](#bindbyposition)
 
-   5.4 [Binding OUT Values by Database Type](#outbindtypes)
+   6.2 [Duplicate Bind Variable Placeholders](#dupbindplaceholders)
 
-   5.5 [Binding Null Values](#bindnull)
+   6.3 [Bind Direction](#binddir)
 
-   5.6 [Binding ROWID Values](#bindrowid)
+   6.4 [Binding OUT Values by Database Type](#outbindtypes)
 
-   5.7 [Binding UROWID Values](#bindurowid)
+   6.5 [Binding Null Values](#bindnull)
 
-   5.8 [DML RETURNING Bind Variables](#dml-returning-bind)
+   6.6 [Binding ROWID Values](#bindrowid)
 
-   5.9 [Binding Multiple Values to a SQL WHERE IN Clause](#multiplevalueswherein)
-   - 5.9.1 [Binding a Large Number of Items in an IN List](#bindinlist)
+   6.7 [Binding UROWID Values](#bindurowid)
 
-   5.10 [Binding Column and Table Names](#bindcoltblnames)
+   6.8 [DML RETURNING Bind Variables](#dml-returning-bind)
 
-6. [Executing Batch Statements and Bulk Loading](#batchstmnt)
+   6.9 [Binding Multiple Values to a SQL WHERE IN Clause](#multiplevalueswherein)
+   - 6.9.1 [Binding a Large Number of Items in an IN List](#bindinlist)
 
-   6.1 [Batch Statement Execution](#batchstmntexec)
-   - 6.1.1 [Batch Execution of SQL](#batchstmntexecsql)
-   - 6.1.2 [Batch Execution of PL/SQL](#batchplsql)
+   6.10 [Binding Column and Table Names](#bindcoltblnames)
 
-   6.2 [Identifying Affected Rows](#identifyaffectedrows)
+7. [Executing Batch Statements and Bulk Loading](#batchstmnt)
 
-   6.3 [DML RETURNING](#dmlreturning)
+   7.1 [Batch Statement Execution](#batchstmntexec)
+   - 7.1.1 [Batch Execution of SQL](#batchstmntexecsql)
+   - 7.1.2 [Batch Execution of PL/SQL](#batchplsql)
 
-7. [Managing Transactions](#txnmgmnt)
+   7.2 [Identifying Affected Rows](#identifyaffectedrows)
 
-8. [Tuning rust-oracledb](#tuning)
+   7.3 [DML RETURNING](#dmlreturning)
 
-   8.1 [Database Round-trips](#roundtrips)
-   - 8.1.1 [Finding the Number of Round-Trips](#numroundtrips)
+8. [Managing Transactions](#txnmgmnt)
 
-   8.2 [Statement Caching](#stmtcache)
-   - 8.2.1 [Setting the Statement Cache](#setstmtcache)
-   - 8.2.2 [Tuning the Statement Cache](#tunestmtcache)
-   - 8.2.3 [Disabling the Statement Cache](#disablestmtcache)
+9. [Tuning rust-oracledb](#tuning)
 
-9. [Using CLOB, NCLOB, and BLOB](#lob)
+   9.1 [Database Round-trips](#roundtrips)
+   - 9.1.1 [Finding the Number of Round-Trips](#numroundtrips)
 
-   9.1 [Simple Inserting and Querying of LOBs](#simplelobs)
+   9.2 [Statement Caching](#stmtcache)
+   - 9.2.1 [Setting the Statement Cache](#setstmtcache)
+   - 9.2.2 [Tuning the Statement Cache](#tunestmtcache)
+   - 9.2.3 [Disabling the Statement Cache](#disablestmtcache)
 
-   9.2 [Inserting and Querying Using LOB Locator](#loblocator)
+10. [Using CLOB, NCLOB, and BLOB](#lob)
 
-10. [Using JSON Data](#jsondatatype)
+    10.1 [Simple Inserting and Querying of LOBs](#simplelobs)
 
-    10.1 [Inserting Oracle Database JSON Type](#insertjsondatatype)
+    10.2 [Inserting and Querying Using LOB Locator](#loblocator)
 
-    10.2 [Fetching Oracle Database JSON Type](#fetchjsondatatype)
+11. [Using JSON Data](#jsondatatype)
 
-    10.3 [IN Bind Type Mapping](#inbindtypemapping)
+    11.1 [Inserting Oracle Database JSON Type](#insertjsondatatype)
 
-    10.4 [Query and OUT Bind Type Mapping](#outbindtypemapping)
+    11.2 [Fetching Oracle Database JSON Type](#fetchjsondatatype)
 
-    10.5 [SQL/JSON Path Expressions](#pathexpr)
+    11.3 [IN Bind Type Mapping](#inbindtypemapping)
 
-    10.6 [Accessing Relational Data as JSON](#accessrelationaldata)
+    11.4 [Query and OUT Bind Type Mapping](#outbindtypemapping)
 
-    10.7 [JSON-Relational Duality Views](#jsondualityviews)
+    11.5 [SQL/JSON Path Expressions](#pathexpr)
 
-11. [Using INTERVAL Data](#intervaldatatype)
+    11.6 [Accessing Relational Data as JSON](#accessrelationaldata)
 
-    11.1 [Using INTERVAL YEAR TO MONTH Data](#intervalym)
-    - 11.1.1 [Inserting INTERVAL YEAR TO MONTH Data](#insertintervalym)
-    - 11.1.2 [Fetching INTERVAL YEAR TO MONTH Data](#fetchintervalym)
+    11.7 [JSON-Relational Duality Views](#jsondualityviews)
 
-    11.2 [Using INTERVAL DAY TO SECOND Data](#intervalds)
-    - 11.2.1 [Inserting INTERVAL DAY TO SECOND Data](#insertintervalds)
-    - 11.2.2 [Fetching INTERVAL DAY TO SECOND Data](#fetchintervalds)
+12. [Using INTERVAL Data](#intervaldatatype)
 
-12. [Using VECTOR Data](#vectors)
+    12.1 [Using INTERVAL YEAR TO MONTH Data](#intervalym)
+    - 12.1.1 [Inserting INTERVAL YEAR TO MONTH Data](#insertintervalym)
+    - 12.1.2 [Fetching INTERVAL YEAR TO MONTH Data](#fetchintervalym)
 
-    12.1 [Using FLOAT32, FLOAT64, and INT8 Vectors](#intfloatformat)
-    - 12.1.1 [Inserting FLOAT32, FLOAT64, and INT8 Vectors](#insertintfloatformat)
-    - 12.1.2 [Fetching FLOAT32, FLOAT64, and INT8 Vectors](#fetchintfloatformat)
+    12.2 [Using INTERVAL DAY TO SECOND Data](#intervalds)
+    - 12.2.1 [Inserting INTERVAL DAY TO SECOND Data](#insertintervalds)
+    - 12.2.2 [Fetching INTERVAL DAY TO SECOND Data](#fetchintervalds)
 
-    12.2 [Using BINARY Vectors](#binaryformat)
-    - 12.2.1 [Inserting BINARY Vectors](#insertbinaryvector)
-    - 12.2.2 [Fetching BINARY Vectors](#fetchbinaryvector)
+13. [Using VECTOR Data](#vectors)
 
-    12.3 [Using SPARSE Vectors](#sparsevectors)
-    - 12.3.1 [Inserting SPARSE Vectors](#insertsparsevectors)
-    - 12.3.2 [Fetching Sparse Vectors](#fetchsparsevectors)
+    13.1 [Using FLOAT32, FLOAT64, and INT8 Vectors](#intfloatformat)
+     - 13.1.1 [Inserting FLOAT32, FLOAT64, and INT8 Vectors](#insertintfloatformat)
+     - 13.1.2 [Fetching FLOAT32, FLOAT64, and INT8 Vectors](#fetchintfloatformat)
 
-13. [Using Apache Arrow Data](#arrowdata)
+    13.2 [Using BINARY Vectors](#binaryformat)
+    - 13.2.1 [Inserting BINARY Vectors](#insertbinaryvector)
+    - 13.2.2 [Fetching BINARY Vectors](#fetchbinaryvector)
 
-    13.1 [Inserting Arrow Data](#insertingarrowdata)
-    - 13.1.1 [Arrow Bind Type Mapping](#arrowbindtypemapping)
+    13.3 [Using SPARSE Vectors](#sparsevectors)
+    - 13.3.1 [Inserting SPARSE Vectors](#insertsparsevectors)
+    - 13.3.2 [Fetching Sparse Vectors](#fetchsparsevectors)
 
-    13.2 [Fetching Arrow Data](#fetchingarrowdata)
-    - 13.2.1 [Arrow Fetch Type Mapping](#arrowfetchtypemapping)
-    - 13.2.2 [Requesting an Arrow Schema](#arrowrequestedschema)
+14. [Using Apache Arrow Data](#arrowdata)
 
-14. [High Availability with rust-oracledb](#highavailability)
+    14.1 [Inserting Arrow Data](#insertingarrowdata)
+    - 14.1.1 [Arrow Bind Type Mapping](#arrowbindtypemapping)
 
-    14.1 [General HA Recommendations](#harecommend)
+    14.2 [Fetching Arrow Data](#fetchingarrowdata)
+    - 14.2.1 [Arrow Fetch Type Mapping](#arrowfetchtypemapping)
+    - 14.2.2 [Requesting an Arrow Schema](#arrowrequestedschema)
 
-    14.2 [Network Configuration](#hanetwork)
+15. [High Availability with rust-oracledb](#highavailability)
 
-15. [Character Sets and Globalization](#globalization)
+    15.1 [General HA Recommendations](#harecommend)
 
-    15.1 [Database Character Set](#dbcharset)
+    15.2 [Network Configuration](#hanetwork)
 
-    15.2 [Database National Character Set](#dbnationalcharset)
+16. [Character Sets and Globalization](#globalization)
 
-    15.3 [Setting the Client Character Set](#setclientcharset)
+    16.1 [Database Character Set](#dbcharset)
 
-16. [Tracing rust-oracledb](#tracingsql)
+    16.2 [Database National Character Set](#dbnationalcharset)
 
-    16.1 [Application Tracing](#applntracing)
-    - 16.1.1 [Oracle Database End-to-End Tracing](#endtoendtracing)
-    - 16.1.2 [Using Connection Identifiers](#connectionid)
-    - 16.1.3 [Tracing Bind Values](#tracingbind)
-    - 16.1.4 [Database Views for Tracing rust-oracledb](#dbviews)
-      - 16.1.4.1 [V$SESSION](#vsession)
-      - 16.1.4.2 [V$SESSION_CONNECT_INFO](#vsessionconninfo)
+    16.3 [Setting the Client Character Set](#setclientcharset)
 
-    16.2 [Low Level Rust-oracledb Driver Tracing](#lowleveltracing)
+17. [Tracing rust-oracledb](#tracingsql)
 
-17. [Appendix A: Oracle Database Features Supported by rust-oracledb](#appendixa)
+    17.1 [Application Tracing](#applntracing)
+    - 17.1.1 [Oracle Database End-to-End Tracing](#endtoendtracing)
+    - 17.1.2 [Using Connection Identifiers](#connectionid)
+    - 17.1.3 [Tracing Bind Values](#tracingbind)
+    - 17.1.4 [Database Views for Tracing rust-oracledb](#dbviews)
+      - 17.1.4.1 [V$SESSION](#vsession)
+      - 17.1.4.2 [V$SESSION_CONNECT_INFO](#vsessionconninfo)
+
+    17.2 [Low Level Rust-oracledb Driver Tracing](#lowleveltracing)
+
+18. [Appendix A: Oracle Database Features Supported by rust-oracledb](#appendixa)
 
 **Release Notes**
 
