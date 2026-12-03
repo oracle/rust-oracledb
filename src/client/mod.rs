@@ -43,7 +43,7 @@ use crate::config::Description;
 use crate::config::parse_redirect_data;
 use crate::constants;
 use crate::db_info::DbInfo;
-use crate::dbobject::DbObjectTypeCache;
+use crate::db_object::DbObjectTypeCache;
 use crate::end_user_security_context::EndUserSecurityContext;
 use crate::error::Error;
 use crate::messages::AuthMessage;
@@ -88,7 +88,7 @@ pub struct Client {
     read_buf: Vec<u8>,
     write_buf: Vec<u8>,
     combo_key: Option<Vec<u8>>,
-    dbobject_type_cache: DbObjectTypeCache,
+    db_object_type_cache: DbObjectTypeCache,
     charset_id: u16,
     ncharset_id: u16,
     statement_cache: StatementCache,
@@ -685,7 +685,7 @@ impl Client {
 
     /// Closes the connection to the database.
     pub(crate) fn close(&mut self) -> Result<(), Error> {
-        self.dbobject_type_cache.clear();
+        self.db_object_type_cache.clear();
         self.end_request()?;
         self.process_message(&mut LogoffMessage::new())?;
         self.send_message(&mut EofMessage::new())?;
@@ -1015,9 +1015,9 @@ impl Client {
     ) -> Result<Arc<crate::DbObjectType>, Error> {
         // Discovery needs both mutable cache access and the locked client for
         // SQL.
-        let mut cache = mem::take(&mut self.dbobject_type_cache);
+        let mut cache = mem::take(&mut self.db_object_type_cache);
         let result = cache.get_type(self, client_ref, name);
-        self.dbobject_type_cache = cache;
+        self.db_object_type_cache = cache;
         result
     }
 
@@ -1036,7 +1036,7 @@ impl Client {
             read_buf: Vec::with_capacity(BUF_BASE_CAPACITY),
             write_buf: Vec::with_capacity(BUF_BASE_CAPACITY),
             combo_key: None,
-            dbobject_type_cache: DbObjectTypeCache::default(),
+            db_object_type_cache: DbObjectTypeCache::default(),
             charset_id: 0,
             ncharset_id: 0,
             statement_cache: StatementCache::new(cache_size),

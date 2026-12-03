@@ -33,7 +33,6 @@ use std::sync::Arc;
 use super::DbObjectType;
 use crate::client::Client;
 use crate::client::ClientRef;
-use crate::column_index::ColumnIndex;
 use crate::constants;
 use crate::db_value::{DbValue, FromDbValue};
 use crate::error::Error;
@@ -51,14 +50,14 @@ const TTC_OBJ_PLSQL_INDEX_TABLE: u8 = 1;
 #[derive(Debug)]
 /// A fetched database collection.
 pub struct DbCollection {
-    object_type: Arc<DbObjectType>,
+    db_object_type: Arc<DbObjectType>,
     values: DbRow,
 }
 
 /// A fetched database object.
 #[derive(Debug)]
 pub struct DbObject {
-    object_type: Arc<DbObjectType>,
+    db_object_type: Arc<DbObjectType>,
     data: Row,
 }
 
@@ -76,8 +75,8 @@ pub(crate) struct PendingDbObject {
 
 impl DbCollection {
     /// Creates a new database collection.
-    fn new(object_type: &Arc<DbObjectType>, values: DbRow) -> Self {
-        Self { object_type: Arc::clone(object_type), values }
+    fn new(db_object_type: &Arc<DbObjectType>, values: DbRow) -> Self {
+        Self { db_object_type: Arc::clone(db_object_type), values }
     }
 
     /// Transforms an owned DbCollection into a vector of the requested type.
@@ -89,36 +88,36 @@ impl DbCollection {
     }
 
     /// Returns the type describing this collection.
-    pub fn object_type(&self) -> &Arc<DbObjectType> {
-        &self.object_type
+    pub fn db_object_type(&self) -> &Arc<DbObjectType> {
+        &self.db_object_type
     }
 }
 
 impl DbObject {
     /// Creates a new database object.
-    fn new(object_type: &Arc<DbObjectType>, data: Row) -> Self {
-        Self { object_type: Arc::clone(object_type), data }
+    fn new(db_object_type: &Arc<DbObjectType>, data: Row) -> Self {
+        Self { db_object_type: Arc::clone(db_object_type), data }
+    }
+
+    /// Returns the type describing this value.
+    pub fn db_object_type(&self) -> &Arc<DbObjectType> {
+        &self.db_object_type
     }
 
     /// Returns an object attribute by name or zero-based position.
     pub fn get<'a, T: FromDbValue<'a>>(
         &'a self,
-        index: impl ColumnIndex,
+        name: &str,
     ) -> Result<T, Error> {
-        self.data.get(index)
-    }
-
-    /// Returns the type describing this value.
-    pub fn object_type(&self) -> &Arc<DbObjectType> {
-        &self.object_type
+        self.data.get(name)
     }
 
     /// Transfers an object attribute to the caller, replacing it with NULL.
     pub fn take<'a, T: FromDbValue<'a>>(
         &'a mut self,
-        index: impl ColumnIndex,
+        name: &str,
     ) -> Result<T, Error> {
-        self.data.take(index)
+        self.data.take(name)
     }
 }
 
@@ -145,12 +144,12 @@ impl PendingDbObject {
     /// Attempt to decode a database object and return it upon success.
     pub(crate) fn try_into_db_value(
         self,
-        object_type: &Arc<DbObjectType>,
+        db_object_type: &Arc<DbObjectType>,
         client: &Client,
         client_ref: &ClientRef,
     ) -> Result<DbValue, Error> {
         let mut buf = DbObjectReadBuffer::new(&self.bytes, client, client_ref);
-        match buf.decode_image(object_type)? {
+        match buf.decode_image(db_object_type)? {
             DbObjectOrCollection::DbCollection(coll) => {
                 Ok(DbValue::DbCollection(coll))
             }
@@ -199,33 +198,36 @@ impl DbObjectReadBuffer<'_> {
     /// vector of database values adn a vector of indices (for collections).
     fn decode_body(
         &mut self,
-        object_type: &Arc<DbObjectType>,
+        db_object_type: &Arc<DbObjectType>,
     ) -> Result<DbObjectOrCollection, Error> {
         let mut values = Vec::new();
-        if object_type.is_collection() {
-            let collection_type = object_type.collection_type();
-            let metadata = object_type.element_metadata().unwrap();
+        if db_object_type.is_collection() {
+            let collection_type = db_object_type.collection_type();
+            let metadata = db_object_type.element_metadata().unwrap();
             let _collection_flags = self.buf.read_u8()?;
             let num_elements = self.read_length()?;
             for _ in 0..num_elements {
                 if collection_type == Some(TTC_OBJ_PLSQL_INDEX_TABLE) {
                     let _index = self.buf.read_u32be()?;
                 }
-                values.push(self.decode_value(object_type, metadata)?);
+                values.push(self.decode_value(db_object_type, metadata)?);
             }
             Ok(DbObjectOrCollection::DbCollection(DbCollection::new(
-                object_type,
+                db_object_type,
                 DbRow::new(values),
             )))
         } else {
-            for metadata in object_type.attributes() {
-                values.push(self.decode_value(object_type, metadata)?);
+            for metadata in db_object_type.attributes() {
+                values.push(self.decode_value(db_object_type, metadata)?);
             }
             let row = Row::new(
-                &Arc::new(object_type.attributes().to_vec()),
+                &Arc::new(db_object_type.attributes().to_vec()),
                 DbRow::new(values),
             );
-            Ok(DbObjectOrCollection::DbObject(DbObject::new(object_type, row)))
+            Ok(DbObjectOrCollection::DbObject(DbObject::new(
+                db_object_type,
+                row,
+            )))
         }
     }
 
@@ -233,7 +235,7 @@ impl DbObjectReadBuffer<'_> {
     /// database values and a vector of indices (for collections).
     fn decode_image(
         &mut self,
-        object_type: &Arc<DbObjectType>,
+        db_object_type: &Arc<DbObjectType>,
     ) -> Result<DbObjectOrCollection, Error> {
         let flags = self.buf.read_u8()?;
         let _image_version = self.buf.read_u8()?;
@@ -247,25 +249,22 @@ impl DbObjectReadBuffer<'_> {
             let length = self.read_length()?;
             let _prefix_seg = self.buf.read_bytes(length)?;
         }
-        self.decode_body(object_type)
+        self.decode_body(db_object_type)
     }
 
     /// Decodes a single value from the image.
     fn decode_value(
         &mut self,
-        object_type: &Arc<DbObjectType>,
+        db_object_type: &Arc<DbObjectType>,
         metadata: &Metadata,
     ) -> Result<Option<DbValue>, Error> {
         let client = self.client;
         let client_ref = self.client_ref;
         let marker = self.peek_u8()?;
         let typ = metadata.db_type();
-        if typ == crate::DB_TYPE_OBJECT {
-            let child_object_type = metadata
-                .object_type()?
-                .ok_or_else(Error::db_object_type_unavailable)?;
-            let has_image = object_type.is_collection()
-                || child_object_type.is_collection();
+        if let Some(child_db_object_type) = metadata.db_object_type() {
+            let has_image = db_object_type.is_collection()
+                || child_db_object_type.is_collection();
             if marker == TTC_OBJ_ATOMIC_NULL
                 || (has_image
                     && marker == constants::TTC_NULL_LENGTH_INDICATOR)
@@ -279,9 +278,9 @@ impl DbObjectReadBuffer<'_> {
                     client,
                     client_ref,
                 );
-                child_buf.decode_image(&child_object_type)?
+                child_buf.decode_image(child_db_object_type)?
             } else {
-                self.decode_body(&child_object_type)?
+                self.decode_body(child_db_object_type)?
             };
             return match result {
                 DbObjectOrCollection::DbCollection(coll) => {

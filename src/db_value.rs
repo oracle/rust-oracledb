@@ -34,8 +34,8 @@ use crate::client::Client;
 use crate::client::ClientRef;
 use crate::constants;
 use crate::cursor::Cursor;
+use crate::db_object::{DbCollection, DbObject, PendingDbObject};
 use crate::db_type::DbType;
-use crate::dbobject::{DbCollection, DbObject, PendingDbObject};
 use crate::error::Error;
 use crate::json::JsonValue;
 use crate::lob::Lob;
@@ -106,9 +106,9 @@ impl PendingDbValue {
     ) -> Result<DbValue, Error> {
         match self {
             Self::DbObject(pending_obj) => {
-                if let Some(object_type) = metadata.object_type()? {
+                if let Some(db_object_type) = metadata.db_object_type() {
                     pending_obj.try_into_db_value(
-                        &object_type,
+                        db_object_type,
                         client,
                         client_ref,
                     )

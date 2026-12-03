@@ -60,16 +60,16 @@ fn test_3700(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     let people_type = conn.get_type("TEST_3700_PEOPLE_TYPE")?;
     assert!(people_type.is_collection());
     let person_type =
-        people_type.element_metadata().unwrap().object_type()?.unwrap();
+        people_type.element_metadata().unwrap().db_object_type().unwrap();
     let person_attrs = person_type.attributes();
     assert_eq!(person_attrs.len(), 2);
-    let nested_type = person_attrs[1].object_type()?.unwrap();
+    let nested_type = person_attrs[1].db_object_type().unwrap();
     let address_attrs = nested_type.attributes();
     assert_eq!(address_attrs.len(), 2);
     assert_eq!(address_attrs[0].name(), "STREET");
     assert_eq!(address_attrs[1].name(), "ZIP");
-    assert_eq!(person_type, conn.get_type("TEST_3700_PERSON_TYPE")?);
-    assert_eq!(nested_type, conn.get_type("TEST_3700_ADDRESS_TYPE")?);
+    assert_eq!(person_type, &conn.get_type("TEST_3700_PERSON_TYPE")?);
+    assert_eq!(nested_type, &conn.get_type("TEST_3700_ADDRESS_TYPE")?);
     assert_eq!(people_type, conn.get_type("TEST_3700_PEOPLE_TYPE")?);
 
     let numbers_type = conn.get_type("TEST_3700_NUMBERS_TYPE")?;
@@ -116,7 +116,7 @@ fn test_3702(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     assert!(records_type.attributes().is_empty());
     let element_type = records_type.element_metadata().unwrap();
     assert_eq!(element_type.db_type(), oracledb::DB_TYPE_OBJECT);
-    let record_type = element_type.object_type()?.unwrap();
+    let record_type = element_type.db_object_type().unwrap();
     assert!(!record_type.is_collection());
     assert!(record_type.element_metadata().is_none());
     assert_eq!(record_type.schema(), schema);
@@ -132,10 +132,10 @@ fn test_3702(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     assert_eq!(attrs[2].db_type(), oracledb::DB_TYPE_BOOLEAN);
     assert_eq!(
         record_type,
-        conn.get_type(&format!("{package_name}.RECORD_TYPE"))?
+        &conn.get_type(&format!("{package_name}.RECORD_TYPE"))?
     );
     let numbers_type =
-        conn.get_type(&format!("{package_name}.NUMBER_LIST"))?;
+        &conn.get_type(&format!("{package_name}.NUMBER_LIST"))?;
     assert_eq!(
         numbers_type.element_metadata().unwrap().db_type(),
         oracledb::DB_TYPE_NUMBER
@@ -290,25 +290,25 @@ fn test_3703(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             );
             match name {
                 "SUBOBJECTVALUE" => {
-                    let address_type = metadata.object_type()?.unwrap();
+                    let address_type = metadata.db_object_type().unwrap();
                     assert_eq!(address_type.attributes().len(), 2);
                     assert_eq!(
                         address_type,
-                        conn.get_type("TEST_3703_ADDRESS_TYPE")?
+                        &conn.get_type("TEST_3703_ADDRESS_TYPE")?
                     );
                 }
                 "SUBOBJECTARRAY" => {
-                    let collection_type = metadata.object_type()?.unwrap();
+                    let collection_type = metadata.db_object_type().unwrap();
                     assert!(collection_type.is_collection());
                     assert!(collection_type.attributes().is_empty());
                     let element_type =
                         collection_type.element_metadata().unwrap();
-                    let person_type = element_type.object_type()?.unwrap();
+                    let person_type = element_type.db_object_type().unwrap();
                     let person_attrs = person_type.attributes();
                     assert_eq!(person_attrs.len(), 2);
                     assert_eq!(
                         person_attrs[1]
-                            .object_type()?
+                            .db_object_type()
                             .unwrap()
                             .attributes()
                             .len(),
@@ -316,14 +316,14 @@ fn test_3703(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
                     );
                     assert_eq!(
                         collection_type,
-                        conn.get_type("TEST_3703_PEOPLE_TYPE")?
+                        &conn.get_type("TEST_3703_PEOPLE_TYPE")?
                     );
                     assert_eq!(
                         person_type,
-                        conn.get_type("TEST_3703_PERSON_TYPE")?
+                        &conn.get_type("TEST_3703_PERSON_TYPE")?
                     );
                 }
-                _ => assert!(metadata.object_type()?.is_none()),
+                _ => assert!(metadata.db_object_type().is_none()),
             }
         }
     }
@@ -346,7 +346,7 @@ fn test_3704(mut conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     )?;
     let parent_type = conn.get_type("TEST_3704_PARENT")?;
     let attrs = parent_type.attributes();
-    let child_type = attrs[0].object_type()?.unwrap();
+    let child_type = attrs[0].db_object_type().unwrap();
     let child_ref = std::sync::Arc::downgrade(&child_type);
     drop(parent_type_guard);
     drop(child_type_guard);
@@ -357,12 +357,11 @@ fn test_3704(mut conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 
     assert_eq!(parent_type.attributes()[0].name(), "CHILD");
     assert!(std::sync::Arc::ptr_eq(
-        &attrs[0].object_type()?.unwrap(),
+        &attrs[0].db_object_type().unwrap(),
         &child_type,
     ));
-    drop(child_type);
     assert_eq!(
-        attrs[0].object_type()?.unwrap().attributes()[0].name(),
+        attrs[0].db_object_type().unwrap().attributes()[0].name(),
         "VALUE"
     );
     drop(statement);
@@ -383,9 +382,9 @@ fn test_3705(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     statement.ensure_fully_parsed()?;
     let metadata = &statement.out_metadata()[0];
     assert_eq!(metadata.name(), "OBJ");
-    let typ = metadata.object_type()?.unwrap();
+    let typ = metadata.db_object_type().unwrap();
     assert_eq!(typ.attributes()[0].name(), "VALUE");
-    assert_eq!(typ, conn.get_type("TEST_3705_TYPE")?);
+    assert_eq!(typ, &conn.get_type("TEST_3705_TYPE")?);
 
     let mut result = conn.execute_named(
         r#"
@@ -398,7 +397,7 @@ fn test_3705(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         &[("cursor", &oracledb::DB_TYPE_CURSOR)],
     )?;
     let cursor: oracledb::Cursor = result.out_bind_data().take("cursor")?;
-    assert_eq!(cursor.columns()[0].object_type()?.unwrap(), typ);
+    assert_eq!(cursor.columns()[0].db_object_type().unwrap(), typ);
     Ok(())
 }
 
@@ -422,12 +421,12 @@ fn test_3706(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         let typ = conn.get_type(name)?;
         let metadata = &typ.attributes()[0];
         assert_eq!(metadata.db_type(), oracledb::DB_TYPE_XMLTYPE);
-        assert!(metadata.object_type()?.is_none());
+        assert!(metadata.db_object_type().is_none());
     }
     let typ = conn.get_type("TEST_3706_COLLECTION_TYPE")?;
     let element = typ.element_metadata().unwrap();
     assert_eq!(element.db_type(), oracledb::DB_TYPE_XMLTYPE);
-    assert!(element.object_type()?.is_none());
+    assert!(element.db_object_type().is_none());
 
     let mut statement = conn
         .statement("select xmltype('<root/>') as doc from dual")?
@@ -435,7 +434,7 @@ fn test_3706(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     statement.ensure_fully_parsed()?;
     let metadata = &statement.out_metadata()[0];
     assert_eq!(metadata.db_type(), oracledb::DB_TYPE_XMLTYPE);
-    assert!(metadata.object_type()?.is_none());
+    assert!(metadata.db_object_type().is_none());
     Ok(())
 }
 
@@ -491,7 +490,7 @@ fn test_3707(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     assert_eq!(elements.len(), 2);
     assert_eq!(elements[0].take().unwrap().get::<i32>("ZIP")?, 43);
     assert!(elements[1].is_none());
-    assert_eq!(person.object_type(), &conn.get_type(person_type_name)?);
+    assert_eq!(person.db_object_type(), &conn.get_type(person_type_name)?);
     Ok(())
 }
 
@@ -517,7 +516,9 @@ fn test_3708(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     let mut row = conn.query_row(&sql, &[])?;
     assert!(row.take::<Option<oracledb::DbObject>>(0)?.is_none());
     assert!(
-        row.take::<oracledb::DbObject>(1)?.get::<Option<i32>>(0)?.is_none()
+        row.take::<oracledb::DbObject>(1)?
+            .get::<Option<i32>>("VALUE")?
+            .is_none()
     );
     let empty_array: oracledb::DbCollection = row.take(2)?;
     assert!(TryInto::<Vec<i32>>::try_into(empty_array)?.is_empty());
@@ -550,8 +551,8 @@ fn test_3709(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     for row in cursor {
         let mut row = row?;
         let value: oracledb::DbObject = row.take(0)?;
-        assert_eq!(value.get::<i32>(0)?, 7);
-        assert_eq!(value.get::<String>(1)?, "same");
+        assert_eq!(value.get::<i32>("VALUE")?, 7);
+        assert_eq!(value.get::<String>("TEXT")?, "same");
         count += 1;
     }
     assert_eq!(count, 9);

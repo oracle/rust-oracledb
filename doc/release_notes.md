@@ -28,6 +28,11 @@
     ``Config::set_password()`` and ``Config::set_new_password()`` in favor of
     [Config::set_credentials()](crate::Config::set_credentials()) and
     [Config::set_new_credentials()](crate::Config::set_new_credentials()).
+1.  [DbObject](crate::DbObject), [DbCollection](crate::DbCollection) and
+    [Metadata](crate::Metadata) now use method ``db_object_type()``
+    instead of ``object_type()`` as before for consistency. The return type is
+    now always a reference and the method on the ``Metadata`` struct no longer
+    returns an error.
 1.  Errors are now returned instead of panicking for unknown packet types,
     non-numeric error codes in refuse packets and requests for Native Network
     Encryption and Data Integrity (NNE)

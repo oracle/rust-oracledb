@@ -47,7 +47,6 @@ pub enum ErrorKind {
     CannotConvertToArrowDecimal(String, u8, i8),
     ColumnTruncated(usize, usize),
     DbError(DbError),
-    DbObjectTypeUnavailable,
     DeadConnection,
     DifferentTypes(&'static DbType, &'static DbType),
     EndUserSecurityContextRequiresTcps,
@@ -225,9 +224,6 @@ impl fmt::Display for Error {
             )?,
             ErrorKind::DbError(db_error) => {
                 fmt.write_str(db_error.message())?
-            }
-            ErrorKind::DbObjectTypeUnavailable => {
-                fmt.write_str("database object type is no longer available")?
             }
             ErrorKind::DeadConnection => {
                 fmt.write_str("the database or network closed the connection")?
@@ -550,11 +546,6 @@ impl Error {
 
     pub(crate) fn db_error(db_error: DbError) -> Error {
         Error::new(ErrorKind::DbError(db_error), None)
-    }
-
-    /// Returns an error for a nested type whose last strong owner was dropped.
-    pub(crate) fn db_object_type_unavailable() -> Error {
-        Error::new(ErrorKind::DbObjectTypeUnavailable, None)
     }
 
     pub(crate) fn dead_connection() -> Error {

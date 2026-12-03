@@ -69,7 +69,7 @@ pub(crate) struct Response {
 
 impl Response {
     /// Resolves object types in the supplied statement and pending REF cursors.
-    fn resolve_object_types(
+    fn resolve_db_object_types(
         &mut self,
         client: &mut Client,
         client_ref: &ClientRef,
@@ -82,7 +82,7 @@ impl Response {
             });
         for statement in std::iter::once(statement).chain(cursors) {
             for metadata in statement.out_metadata_mut() {
-                metadata.resolve_object_type(|identity| {
+                metadata.resolve_db_object_type(|identity| {
                     client.get_type(client_ref, &identity.lookup_name())
                 })?;
             }
@@ -343,7 +343,7 @@ impl Response {
         client_ref: &ClientRef,
         statement: &mut CachedStatement,
     ) -> Result<(), Error> {
-        self.resolve_object_types(client, client_ref, statement)
+        self.resolve_db_object_types(client, client_ref, statement)
             .and_then(|_| {
                 self.finalize_rows(
                     client,

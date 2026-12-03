@@ -32,8 +32,8 @@ use std::sync::Arc;
 
 use crate::client::Client;
 use crate::constants;
+use crate::db_object::{DbObjectType, DbObjectTypeIdentity};
 use crate::db_type::DbType;
-use crate::dbobject::{DbObjectType, DbObjectTypeIdentity};
 use crate::error::Error;
 use crate::read_buffer::ReadBuffer;
 use crate::vector::VectorStorageFormat;
@@ -48,7 +48,7 @@ const VECTOR_META_FLAG_SPARSE_VECTOR: u8 = 0x02;
 
 /// An object type awaiting discovery or its shared type handle.
 #[derive(Clone, Debug)]
-enum MetadataObjectType {
+enum MetadataDbObjectType {
     Pending(DbObjectTypeIdentity),
     Resolved(Arc<DbObjectType>),
 }
@@ -69,7 +69,7 @@ pub struct Metadata {
     vector_storage_format: Option<VectorStorageFormat>,
     vector_dimensions: u32,
     vector_flags: u8,
-    object_type: Option<MetadataObjectType>,
+    db_object_type: Option<MetadataDbObjectType>,
     domain: Option<(String, String)>,
     annotations: Vec<(String, String)>,
 }
@@ -102,7 +102,7 @@ impl Metadata {
             vector_storage_format: None,
             vector_dimensions: 0,
             vector_flags: 0,
-            object_type: None,
+            db_object_type: None,
             domain: None,
             annotations: Vec::new(),
         }
@@ -139,7 +139,7 @@ impl Metadata {
             vector_storage_format: None,
             vector_dimensions: 0,
             vector_flags: 0,
-            object_type: None,
+            db_object_type: None,
             domain: None,
             annotations: Vec::new(),
         };
@@ -170,7 +170,7 @@ impl Metadata {
         let obj_schema = buf.read_utf8_with_double_length()?.into_owned();
         let obj_name = buf.read_utf8_with_double_length()?.into_owned();
         if metadata.db_type == crate::DB_TYPE_OBJECT {
-            metadata.set_object_type_identity(DbObjectTypeIdentity {
+            metadata.set_db_object_type_identity(DbObjectTypeIdentity {
                 schema: obj_schema,
                 package_name: None,
                 name: obj_name,
@@ -267,16 +267,17 @@ impl Metadata {
     }
 
     /// Replaces a pending identity with its discovered object type.
-    pub(crate) fn resolve_object_type(
+    pub(crate) fn resolve_db_object_type(
         &mut self,
         lookup: impl FnOnce(
             &DbObjectTypeIdentity,
         ) -> Result<Arc<DbObjectType>, Error>,
     ) -> Result<(), Error> {
-        if let Some(MetadataObjectType::Pending(identity)) = &self.object_type
+        if let Some(MetadataDbObjectType::Pending(identity)) =
+            &self.db_object_type
         {
-            self.object_type =
-                Some(MetadataObjectType::Resolved(lookup(identity)?));
+            self.db_object_type =
+                Some(MetadataDbObjectType::Resolved(lookup(identity)?));
         }
         Ok(())
     }
@@ -303,22 +304,23 @@ impl Metadata {
     }
 
     /// Attaches the shared object type handle.
-    pub(crate) fn set_object_type(&mut self, typ: Arc<DbObjectType>) {
-        self.object_type = Some(MetadataObjectType::Resolved(typ));
+    pub(crate) fn set_db_object_type(&mut self, typ: Arc<DbObjectType>) {
+        self.db_object_type = Some(MetadataDbObjectType::Resolved(typ));
     }
 
     /// Records a pending object type, treating SYS.XMLTYPE as a scalar
     /// datatype.
-    pub(crate) fn set_object_type_identity(
+    pub(crate) fn set_db_object_type_identity(
         &mut self,
         identity: DbObjectTypeIdentity,
     ) {
         if identity.is_xmltype() {
             self.db_type = crate::DB_TYPE_XMLTYPE;
-            self.object_type = None;
+            self.db_object_type = None;
         } else {
             self.db_type = crate::DB_TYPE_OBJECT;
-            self.object_type = Some(MetadataObjectType::Pending(identity));
+            self.db_object_type =
+                Some(MetadataDbObjectType::Pending(identity));
         }
     }
 
@@ -372,7 +374,8 @@ impl Metadata {
         buf.write_ub4(buffer_size);
         buf.write_ub4(0); // max number of elements
         buf.write_ub8(cont_flag);
-        if let Some(MetadataObjectType::Resolved(typ)) = &self.object_type {
+        if let Some(MetadataDbObjectType::Resolved(typ)) = &self.db_object_type
+        {
             buf.write_bytes_with_double_length(Some(typ.oid()));
             buf.write_ub4(typ.version().into());
         } else {
@@ -457,6 +460,15 @@ impl Metadata {
         }
     }
 
+    /// Returns the database object type, or None for a field without a
+    /// database object type.
+    pub fn db_object_type(&self) -> Option<&Arc<DbObjectType>> {
+        match &self.db_object_type {
+            Some(MetadataDbObjectType::Resolved(typ)) => Some(typ),
+            _ => None,
+        }
+    }
+
     /// Returns the database type of the data.
     pub fn db_type(&self) -> &'static DbType {
         self.db_type
@@ -495,20 +507,6 @@ impl Metadata {
     /// Returns whether the data allows nulls or not.
     pub fn nullable(&self) -> bool {
         self.nullable
-    }
-
-    /// Returns the database object type, or None for a field without a
-    /// database object type. An error is raised if discovery is incomplete.
-    pub fn object_type(&self) -> Result<Option<Arc<DbObjectType>>, Error> {
-        match &self.object_type {
-            Some(MetadataObjectType::Resolved(typ)) => {
-                Ok(Some(Arc::clone(typ)))
-            }
-            Some(MetadataObjectType::Pending(_)) => {
-                Err(Error::db_object_type_unavailable())
-            }
-            None => Ok(None),
-        }
     }
 
     /// Returns the precision of the data. This is used for the precision of

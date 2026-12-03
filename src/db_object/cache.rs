@@ -355,7 +355,7 @@ fn lookup_row_type_attrs(
                 0,
                 0,
             );
-            metadata.set_object_type_identity(object_identity);
+            metadata.set_db_object_type_identity(object_identity);
             metadata
         } else {
             if let Some(start_pos) = type_name.find('(')
@@ -656,7 +656,7 @@ fn read_object_attrs(rows: Vec<Row>) -> Result<Vec<Metadata>, Error> {
                 0,
                 0,
             );
-            metadata.set_object_type_identity(identity);
+            metadata.set_db_object_type_identity(identity);
             metadata
         } else {
             let type_name: String = row.get(3)?;
@@ -732,7 +732,7 @@ impl DbObjectTypeCache {
             if let Some(parsed) = &parsed {
                 merge_attribute_metadata(metadata, &parsed.attrs[index]);
             }
-            metadata.resolve_object_type(|identity| {
+            metadata.resolve_db_object_type(|identity| {
                 Ok(self.get_or_create_partial(identity))
             })?;
         }
@@ -745,7 +745,7 @@ impl DbObjectTypeCache {
                 field.db_type =
                     lookup_collection_element_type(client, client_ref, typ)?;
             }
-            let object_type = if field.db_type == crate::DB_TYPE_OBJECT {
+            let db_object_type = if field.db_type == crate::DB_TYPE_OBJECT {
                 let identity =
                     lookup_collection_element_object(client, client_ref, typ)?;
                 if identity.is_xmltype() {
@@ -764,8 +764,8 @@ impl DbObjectTypeCache {
                 field.precision,
                 field.scale,
             );
-            if let Some(typ) = object_type {
-                metadata.set_object_type(typ);
+            if let Some(typ) = db_object_type {
+                metadata.set_db_object_type(typ);
             }
             Some(metadata)
         } else {
