@@ -47,6 +47,7 @@
     connection when `min_connections` or `connection_increment` was greater
     than one
     ([issue 97](https://github.com/oracle/rust-oracledb/issues/97)).
+1.  Upgraded `arrow-array` and `arrow-schema` dependencies to version 60.2.0.
 
 
 ## rust-oracledb 26.0.0-beta.6 (November 12, 2026)
