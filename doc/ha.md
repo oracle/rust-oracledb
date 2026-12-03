@@ -1,11 +1,11 @@
-# <a name="highavailability"></a> 14. High Availability with rust-oracledb
+# <a name="highavailability"></a> 15. High Availability with rust-oracledb
 
 Rust-oracledb applications can take advantage of Oracle Database high
 availability features by using appropriate database, network, and connection
 configuration. These features can help reduce downtime during planned and
 unplanned outages, preserve performance, and simplify operational recovery.
 
-## <a name="harecommend"></a> 14.1 General HA Recommendations
+## <a name="harecommend"></a> 15.1 General HA Recommendations
 
 General recommendations for creating highly available rust-oracledb programs
 are:
@@ -22,7 +22,7 @@ are:
   that prematurely close sessions.
 - Test all scenarios thoroughly.
 
-## <a name="hanetwork"></a> 14.2 Network Configuration
+## <a name="hanetwork"></a> 15.2 Network Configuration
 
 The operating system TCP and Oracle Net configuration should be configured for
 performance and availability.

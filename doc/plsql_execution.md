@@ -1,4 +1,4 @@
-# <a name="plsqlexecution"></a> 4. Executing PL/SQL
+# <a name="plsqlexecution"></a> 5. Executing PL/SQL
 
 PL/SQL is a procedural language used for creating user-defined procedures,
 functions, and anonymous blocks. PL/SQL program units are compiled and run
@@ -13,7 +13,7 @@ Examples in this chapter show single invocations using
 calls using [Connection::execute_batch()](crate::Connection::execute_batch) are
 shown in [Executing Batch Statements](#batchplsql).
 
-## <a name="plsqlproc"></a> 4.1 PL/SQL Stored Procedures
+## <a name="plsqlproc"></a> 5.1 PL/SQL Stored Procedures
 
 PL/SQL procedures can be called by executing an anonymous PL/SQL block.
 
@@ -48,7 +48,7 @@ as ``oracledb::DB_TYPE_NUMBER``. The OUT bind value is returned from
 
 See [Using Bind Variables](#bind) for information on binding.
 
-## <a name="plsqlfunc"></a> 4.2 PL/SQL Stored Functions
+## <a name="plsqlfunc"></a> 5.2 PL/SQL Stored Functions
 
 PL/SQL functions can be called by executing an anonymous PL/SQL block with
 [Connection::execute()](crate::Connection::execute).
@@ -100,7 +100,7 @@ OUT date: 2026-05-11T13:11:39.000000000Z
 
 See [Using Bind Variables](#bind) for information on binding.
 
-## <a name="anonplsql"></a> 4.3 Anonymous PL/SQL Blocks
+## <a name="anonplsql"></a> 5.3 Anonymous PL/SQL Blocks
 
 An [anonymous PL/SQL block] can be called as shown:
 
@@ -124,7 +124,7 @@ println!("{out_val}"); // will print 15
 
 See [Using Bind Variables](#bind) for information on binding.
 
-## <a name="refcursor"></a> 4.4 REF CURSORs
+## <a name="refcursor"></a> 5.4 REF CURSORs
 
 PL/SQL procedures can return query results through REF CURSOR OUT parameters.
 Bind the REF CURSOR parameter with
@@ -172,7 +172,7 @@ This prints the following output:
 300
 ```
 
-## <a name="plsqlnull"></a> 4.5 Passing NULL values to PL/SQL
+## <a name="plsqlnull"></a> 5.5 Passing NULL values to PL/SQL
 
 Oracle Database requires a type, even for null values. In rust-oracledb,
 scalar NULL values can be bound by using `Option<T>`, where `T` determines
@@ -187,7 +187,7 @@ connection.execute(
 )?;
 ```
 
-## <a name="storedprocpkg"></a> 4.6 Creating Stored Procedures and Packages
+## <a name="storedprocpkg"></a> 5.6 Creating Stored Procedures and Packages
 
 To create PL/SQL stored procedures and packages, use
 [Connection::execute()](crate::Connection::execute) with a CREATE command.
@@ -205,7 +205,7 @@ connection.execute(
 )?;
 ```
 
-### <a name="plsqlwarning"></a> 4.6.1 PL/SQL Compilation Warnings
+### <a name="plsqlwarning"></a> 5.6.1 PL/SQL Compilation Warnings
 
 When creating PL/SQL procedures, functions, or types in rust-oracledb, the
 statement may succeed without returning an error, but Oracle Database may still
@@ -260,7 +260,7 @@ Line 3, position 13: PLS-00201: identifier 'INVALID_STATEMENT' must be declared
 Line 3, position 13: PL/SQL: Statement ignored
 ```
 
-## <a name="dbmsoutput"></a> 4.7 Using DBMS_OUTPUT
+## <a name="dbmsoutput"></a> 5.7 Using DBMS_OUTPUT
 
 The standard way to print output from PL/SQL is with the [DBMS_OUTPUT] package.
 
@@ -328,7 +328,7 @@ Hello from PL/SQL
 This line was buffered by DBMS_OUTPUT
 ```
 
-## <a name="ebr"></a> 4.8 Edition-Based Redefinition (EBR)
+## <a name="ebr"></a> 5.8 Edition-Based Redefinition (EBR)
 
 Oracle Database's [Edition-Based Redefinition] feature enables upgrading of the
 database component of an application while it is in use, thereby minimizing or

@@ -1,4 +1,4 @@
-# <a name="arrowdata"></a> 13. Using Apache Arrow Data
+# <a name="arrowdata"></a> 14. Using Apache Arrow Data
 
 Rust-oracledb supports [Apache Arrow] for fetching query results and binding
 batch DML data as Arrow RecordBatch values. Arrow support is useful for
@@ -14,7 +14,7 @@ create table arrow_table (
 );
 ```
 
-## <a name="insertingarrowdata"></a> 13.1 Inserting Arrow Data
+## <a name="insertingarrowdata"></a> 14.1 Inserting Arrow Data
 
 Rust-oracledb can bind an Arrow RecordBatch for batch DML execution. This is
 useful when data is already available in column-oriented Arrow format and needs
@@ -51,7 +51,7 @@ The SQL statement should contain one bind variable for each column in the
 RecordBatch. In the example above, column 0 is bound to :1 and column 1 is
 bound to :2.
 
-### <a name="arrowbindtypemapping"></a> 13.1.1 Arrow Bind Type Mapping
+### <a name="arrowbindtypemapping"></a> 14.1.1 Arrow Bind Type Mapping
 
 Rust-oracledb maps Arrow array types to Oracle Database bind types when
 binding Arrow data.
@@ -85,7 +85,7 @@ Null values in Arrow arrays are bound as database nulls. If an Arrow type is
 not supported, [Connection.execute_batch()](crate::Connection::execute_batch)
 returns an error.
 
-## <a name="fetchingarrowdata"></a> 13.2 Fetching Arrow Data
+## <a name="fetchingarrowdata"></a> 14.2 Fetching Arrow Data
 
 Rust-oracledb can fetch SQL query results as Apache Arrow RecordBatch values.
 This is useful for applications that process data in column-oriented form or
@@ -174,7 +174,7 @@ let batches = connection
     .query_arrow_batches(oracledb::BindParameters::default())?;
 ```
 
-### <a name="arrowfetchtypemapping"></a> 13.2.1 Arrow Fetch Type Mapping
+### <a name="arrowfetchtypemapping"></a> 14.2.1 Arrow Fetch Type Mapping
 
 Rust-oracledb maps Oracle Database column types to Arrow array types when
 fetching query results as Arrow data.
@@ -223,7 +223,7 @@ represented as an Arrow decimal, rust-oracledb fetches the value as `Float64`.
 If a query column has an Oracle Database type that cannot be mapped to an
 Arrow type, `query_arrow()` returns an error.
 
-### <a name="arrowrequestedschema"></a> 13.2.2 Requesting an Arrow Schema
+### <a name="arrowrequestedschema"></a> 14.2.2 Requesting an Arrow Schema
 
 By default, [Connection::query_arrow()](crate::Connection::query_arrow) derives
 the Arrow schema and data types from Oracle Database metadata. To choose the

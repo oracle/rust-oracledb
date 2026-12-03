@@ -1,4 +1,4 @@
-# <a name="tuning"></a> 8. Tuning rust-oracledb
+# <a name="tuning"></a> 9. Tuning rust-oracledb
 
 Some general tuning tips are:
 
@@ -51,7 +51,7 @@ Some general tuning tips are:
 
 - Do not commit or rollback unnecessarily.
 
-## <a name="roundtrips"></a> 8.1 Database Round-trips
+## <a name="roundtrips"></a> 9.1 Database Round-trips
 
 A round-trip is defined as the travel of a message from rust-oracledb to the
 database and back. Calling each rust-oracledb function, or accessing each
@@ -78,7 +78,7 @@ Some general tips for reducing round-trips are:
   [PoolConfig::set_ping_interval()](crate::PoolConfig::set_ping_interval) to
   *Some(Duration::ZERO)* or a small value.
 
-### <a name="numroundtrips"></a> 8.1.1 Finding the Number of Round-Trips
+### <a name="numroundtrips"></a> 9.1.1 Finding the Number of Round-Trips
 
 Oracle's [Automatic Workload Repository] (AWR) reports show 'SQL*Net
 round-trips to/from client' and are useful for finding the overall behavior of
@@ -135,7 +135,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-## <a name="stmtcache"></a> 8.2 Statement Caching
+## <a name="stmtcache"></a> 9.2 Statement Caching
 
 Rust-oracledb uses statement caching to make repeated execution of statements
 efficient. Calls such as [Connection::execute()](crate::Connection::execute),
@@ -158,7 +158,7 @@ application load and [Automatic Workload Repository] (AWR) statistics such as
 statements avoid repeated statement metadata transfer between rust-oracledb and
 the database. Adjust the statement cache size to suit the application workload.
 
-### <a name="setstmtcache"></a> 8.2.1 Setting the Statement Cache
+### <a name="setstmtcache"></a> 9.2.1 Setting the Statement Cache
 
 The statement cache size can be set by using
 [Config::set_stmtcachesize()](crate::Config::set_stmtcachesize):
@@ -170,7 +170,7 @@ let config = Config::default()
     .set_connect_string("dbhost.example.com/orclpdb")?;
 ```
 
-### <a name="tunestmtcache"></a> 8.2.2 Tuning the Statement Cache
+### <a name="tunestmtcache"></a> 9.2.2 Tuning the Statement Cache
 
 In general, set the statement cache to the size of the working set of
 statements being executed by the application.
@@ -191,7 +191,7 @@ The latter statistic should benefit from not shipping statement metadata to
 rust-oracledb. Adjust the statement cache size and re-run the test to find
 the best cache size.
 
-### <a name="disablestmtcache"></a> 8.2.3 Disabling the Statement Cache
+### <a name="disablestmtcache"></a> 9.2.3 Disabling the Statement Cache
 
 Statement caching can be disabled by setting the cache size to 0 in
 [Config::set_stmtcachesize()](crate::Config::set_stmtcachesize):

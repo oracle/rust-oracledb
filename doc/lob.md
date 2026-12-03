@@ -1,4 +1,4 @@
-# <a name="lob"></a> 9. Using CLOB, NCLOB, and BLOB
+# <a name="lob"></a> 10. Using CLOB, NCLOB, and BLOB
 
 Oracle Database uses LOB objects to store large data such as text, images,
 videos, and other multimedia formats. The maximum size of a LOB (large object)
@@ -16,7 +16,7 @@ NCLOB, and BLOB database types respectively. LOB data can be fetched as
 [StatementBuilder::fetch_lobs()](crate::StatementBuilder::fetch_lobs), or as
 native Rust values `String` for CLOB/NCLOB data and `Vec<u8>` for BLOB data.
 
-## <a name="simplelobs"></a> 9.1 Simple Inserting and Querying of LOBs
+## <a name="simplelobs"></a> 10.1 Simple Inserting and Querying of LOBs
 
 Consider the following table with a CLOB column:
 
@@ -52,7 +52,7 @@ let fetched_text: String = row.get(0)?;
 println!("CLOB: {fetched_text}");
 ```
 
-## <a name="loblocator"></a> 9.2 Inserting and Querying Using LOB Locator
+## <a name="loblocator"></a> 10.2 Inserting and Querying Using LOB Locator
 
 A LOB locator is a handle to LOB data stored in the database. Instead of
 returning the CLOB, NCLOB, or BLOB value directly as a `String` or `Vec<u8>`,
@@ -102,7 +102,7 @@ This prints the following output:
 BLOB bytes: [10, 20, 30, 40, 255]
 ```
 
-## <a name="bfile"></a> 9.3 Reading BFILEs
+## <a name="bfile"></a> 10.3 Reading BFILEs
 
 A BFILE refers to a file on the database server through a DIRECTORY
 object. It is always fetched as an `oracledb::Lob` locator, including when

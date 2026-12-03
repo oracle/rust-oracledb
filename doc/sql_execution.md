@@ -1,4 +1,4 @@
-# <a name="sqlexecution"></a> 3. Executing SQL
+# <a name="sqlexecution"></a> 4. Executing SQL
 
 Executing SQL statements is the primary way in which a Rust application
 communicates with Oracle Database. Statements include queries, Data
@@ -40,13 +40,13 @@ is a security risk and impacts performance. Use [bind variables](#bind) instead,
 for example
 `connection.query("SELECT * FROM mytab WHERE mycol = :1", &[&myvar])`.
 
-## <a name="sqlqueries"></a> 3.1 SELECT Statements
+## <a name="sqlqueries"></a> 4.1 SELECT Statements
 
 Queries (statements beginning with SELECT or WITH) can be executed using
 the method [Connection::query()](crate::Connection::query) or
 [Connection::query_row()](crate::Connection::query_row()).
 
-### <a name="fetchsinglerow"></a> 3.1.1 Fetching a Single Row
+### <a name="fetchsinglerow"></a> 4.1.1 Fetching a Single Row
 
 To fetch a single row, use
 [Connection::query_row()](crate::Connection::query_row()). This method returns
@@ -79,7 +79,7 @@ This prints the following output:
 Connected user is HR
 ```
 
-### <a name="fetchmultiplerows"></a> 3.1.2 Fetching Multiple Rows
+### <a name="fetchmultiplerows"></a> 4.1.2 Fetching Multiple Rows
 
 If your SQL statement may return more than one row, use
 [Connection::query()](crate::Connection::query) to execute the statement. This
@@ -111,7 +111,7 @@ fn main() -> Result<(), oracledb::Error> {
 }
 ```
 
-### <a name="gettingrowvalues"></a> 3.1.3 Getting Row Values
+### <a name="gettingrowvalues"></a> 4.1.3 Getting Row Values
 
 Column values in a [Row](crate::Row) can be accessed by position or by column
 name. When using a position, pass the column index as a `usize`, where the
@@ -197,7 +197,7 @@ returns `VARCHAR2(100)`, while
 [Metadata::db_type()](crate::Metadata::db_type()) returns
 [DB_TYPE_VARCHAR](crate::DB_TYPE_VARCHAR).
 
-### <a name="defaultfetchtypes"></a> 3.1.4 Fetch Data Types
+### <a name="defaultfetchtypes"></a> 4.1.4 Fetch Data Types
 
 The following table lists Oracle Database types that rust-oracledb can fetch,
 the corresponding oracledb database type, and common Rust types that values can
@@ -236,7 +236,7 @@ When fetching NUMBER values as Rust integer types, the value must be in range
 for the requested Rust type. Binary types are represented as byte arrays
 (`Vec<u8>`).
 
-### <a name="rowlimit"></a> 3.1.5 Limiting Rows
+### <a name="rowlimit"></a> 4.1.5 Limiting Rows
 
 Query data is commonly broken into one or more sets:
 
@@ -292,7 +292,7 @@ query. Be very careful to avoid SQL injection security issues.
 
 Ensure to use [bind variables](#bind) for the upper and lower limit values.
 
-## <a name="dml"></a> 3.2 INSERT and UPDATE Statements
+## <a name="dml"></a> 4.2 INSERT and UPDATE Statements
 
 SQL Data Manipulation Language statements (DML) such as INSERT and
 UPDATE can easily be executed with rust-oracledb by using
@@ -328,7 +328,7 @@ Note that the commit occurs on the connection.
 See [Managing Transactions](#txnmgmnt) for best practices on committing and
 rolling back data changes.
 
-## <a name="statementbuilding"></a> 3.3 Building and Inspecting Statements
+## <a name="statementbuilding"></a> 4.3 Building and Inspecting Statements
 
 The methods [Connection::query()](crate::Connection::query),
 [Connection::query_row()](crate::Connection::query_row),
@@ -386,7 +386,7 @@ The statement builder provides the following options:
 - [StatementBuilder::exclude_from_cache()](crate::StatementBuilder::exclude_from_cache)
   prevents the statement from being cached.
 
-### <a name="statementinspecting"></a> 3.3.1 Inspecting a Statement
+### <a name="statementinspecting"></a> 4.3.1 Inspecting a Statement
 
 A built statement can be inspected before execution. The
 [Statement::sql()](crate::Statement::sql) method returns the SQL text, while
@@ -443,7 +443,7 @@ for metadata in statement.out_metadata() {
 }
 ```
 
-## <a name="validatingsql"></a> 3.4 Dynamic SQL Construction and Validation
+## <a name="validatingsql"></a> 4.4 Dynamic SQL Construction and Validation
 
 When dynamically building SQL statements, you can use the methods
 [oracledb::enquote_name()](crate::utils::enquote_name()),
@@ -456,7 +456,7 @@ prevent SQL injection when processing user input.
 or interpolate data values into SQL text. Instead, use bind variables for all
 data values. See [Using bind variables](#bind).
 
-### <a name="quotenames"></a> 3.4.1 Quoting SQL Identifiers
+### <a name="quotenames"></a> 4.4.1 Quoting SQL Identifiers
 
 [oracledb::enquote_name()](crate::utils::enquote_name()) is used to safely
 quote SQL identifiers such as table names or column names. This can be used
@@ -475,7 +475,7 @@ let sql = "select * from departments where {col} = :1";
 let cursor = connection.query(&sql, &[&val])?;
 ```
 
-### <a name="quoteliterals"></a> 3.4.2 Quoting Literals
+### <a name="quoteliterals"></a> 4.4.2 Quoting Literals
 
 When including literal values dynamically in SQL statements, it is important
 to quote them properly so that SQL interprets them correctly. This can be done
@@ -501,7 +501,7 @@ select * from employees where last_name = 'O''Reilly'
 Note how the single quote in "O'Reilly" is automatically escaped (''), so the
 SQL remains valid.
 
-### <a name="validatesimplesqlnames"></a> 3.4.3 Validating Simple SQL Names
+### <a name="validatesimplesqlnames"></a> 4.4.3 Validating Simple SQL Names
 
 [oracledb::is_simple_sql_name()](crate::utils::is_simple_sql_name()) checks
 whether the input value contains a valid SQL name. If the value is not quoted,
@@ -526,7 +526,7 @@ println!("{}", oracledb::is_simple_sql_name(""))           // false (empty strin
 println!("{}", oracledb::is_simple_sql_name(" \"EMP\"X ")) // false (characters outside quotes)
 ```
 
-### <a name="validatequalifiedsqlnames"></a> 3.4.4 Validating Qualified SQL Names
+### <a name="validatequalifiedsqlnames"></a> 4.4.4 Validating Qualified SQL Names
 
 [oracledb::is_qualified_sql_name()](crate::utils::is_qualified_sql_name())
 checks whether the input value contains a valid qualified SQL name. The name

@@ -59,6 +59,10 @@ instead of the mouse.
      - 2.5.6.1 [Connection Pool Growth](#connpoolgrowth)
    - 2.5.7 [Pool Connection Health](#poolhealth)
 
+   2.6 [Database Resident Connection Pooling (DRCP)](#drcp)
+   - 2.6.1 [Enabling DRCP in Oracle Database](#enabledrcp)
+   - 2.6.2 [Configuring Applications to Use DRCP](#configuredrcp)
+
    2.6 [Deep Data Security](#deepdatasecurity)
    - 2.6.1 [Creating an End-User Security Context Payload](#createendusersecctx)
    - 2.6.2 [Setting an End-User Security Context Payload](#setendusersecctx)

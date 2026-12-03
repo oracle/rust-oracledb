@@ -1,4 +1,4 @@
-# <a name="batchstmnt"></a> 6. Executing Batch Statements and Bulk Loading
+# <a name="batchstmnt"></a> 7. Executing Batch Statements and Bulk Loading
 
 Rust-oracledb is perfect for large ETL ("Extract, Transform, Load") data
 operations.
@@ -8,7 +8,7 @@ easily optimize batch insertion, and also allows "noisy" data (values not in a
 suitable format) to be filtered for review while other, correct, values are
 inserted.
 
-## <a name="batchstmntexec"></a> 6.1 Batch Statement Execution
+## <a name="batchstmntexec"></a> 7.1 Batch Statement Execution
 
 Inserting, updating or deleting multiple rows can be performed efficiently with
 [`Connection::execute_batch()`](crate::Connection::execute_batch), making it
@@ -38,7 +38,7 @@ create table ChildTable (
 );
 ```
 
-### <a name="batchstmntexecsql"></a> 6.1.1 Batch Execution of SQL
+### <a name="batchstmntexecsql"></a> 7.1.1 Batch Execution of SQL
 
 The following example inserts five rows into the table ParentTable:
 
@@ -77,7 +77,7 @@ connection.execute_batch(
 )?;
 ```
 
-### <a name="batchplsql"></a> 6.1.2 Batch Execution of PL/SQL
+### <a name="batchplsql"></a> 7.1.2 Batch Execution of PL/SQL
 
 Using [`Connection::execute_batch()`](crate::Connection::execute_batch) can
 improve performance when the same PL/SQL block needs to be executed multiple
@@ -272,7 +272,7 @@ for (p1, p2) in data {
 println!("{outvals:?}");
 ```
 
-## <a name="identifyaffectedrows"></a> 6.2 Identifying Affected Rows
+## <a name="identifyaffectedrows"></a> 7.2 Identifying Affected Rows
 
 When executing a DML statement with
 [Connection::execute()](crate::Connection::execute), the number of affected
@@ -308,7 +308,7 @@ Parent ID: 30 deleted 2 rows.
 Parent ID: 50 deleted 4 rows.
 ```
 
-## <a name="dmlreturning"></a> 6.3 DML RETURNING
+## <a name="dmlreturning"></a> 7.3 DML RETURNING
 
 DML statements like INSERT, UPDATE, DELETE, and MERGE can return values by
 using the DML RETURNING syntax. A bind variable can be created to accept this

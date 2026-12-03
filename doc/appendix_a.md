@@ -1,4 +1,4 @@
-# <a name="appendixa"></a> 17. Appendix A: Oracle Database Features Supported by rust-oracledb
+# <a name="appendixa"></a> 18. Appendix A: Oracle Database Features Supported by rust-oracledb
 
 Rust-oracledb supports Oracle Database versions 26ai, 21c, and 19c. The
 following table summarizes the Oracle Database features supported by

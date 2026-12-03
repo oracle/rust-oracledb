@@ -1,4 +1,4 @@
-# <a name="txnmgmnt"></a> 7. Managing Transactions
+# <a name="txnmgmnt"></a> 8. Managing Transactions
 
 A database transaction is a grouping of SQL statements that make a logical data
 change to the database. When statements like

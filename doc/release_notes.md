@@ -1,4 +1,4 @@
-# <a name="releasenotes"></a> rust-oracledb Release Notes
+# <a name="releasenotes"></a> 19. rust-oracledb Release Notes
 
 ## rust-oracledb 26.0.0-beta.7 (TBD)
 

@@ -1,6 +1,6 @@
-# <a name="tracingsql"></a> 16. Tracing rust-oracledb
+# <a name="tracingsql"></a> 17. Tracing rust-oracledb
 
-## <a name="applntracing"></a> 16.1 Application Tracing
+## <a name="applntracing"></a> 17.1 Application Tracing
 
 There are multiple approaches for application tracing and monitoring:
 
@@ -14,7 +14,7 @@ There are multiple approaches for application tracing and monitoring:
   resolve connectivity errors. See
   [Using Connection Identifiers](#connectionid).
 
-### <a name="endtoendtracing"></a> 16.1.1 Oracle Database End-to-End Tracing
+### <a name="endtoendtracing"></a> 17.1.1 Oracle Database End-to-End Tracing
 
 Oracle Database end-to-end application tracing simplifies diagnosing
 application code flow and performance problems in multi-tier or multi-user
@@ -128,7 +128,7 @@ for row_result in cursor {
 }
 ```
 
-### <a name="connectionid"></a> 16.1.2 Using Connection Identifiers
+### <a name="connectionid"></a> 17.1.2 Using Connection Identifiers
 
 A unique connection identifier (`CONNECTION_ID`) is generated for each
 connection to the Oracle Database. The connection identifier is shown in
@@ -166,7 +166,7 @@ If the connection fails, the error may include:
 (CONNECTION_ID=MYAPPm0PfUY6hYSmWPcgrHZCQIQ)
 ```
 
-### <a name="tracingbind"></a> 16.1.3 Tracing Bind Values
+### <a name="tracingbind"></a> 17.1.3 Tracing Bind Values
 
 Several methods for tracing bind variable values can be used. When tracing bind
 variable values, be careful not to leak information and create a security
@@ -175,14 +175,14 @@ problem.
 In Oracle Database, the view [V$SQL_BIND_CAPTURE] can capture bind information.
 Tracing with Oracle Database's [DBMS_MONITOR] package may also be useful.
 
-### <a name="dbviews"></a> 16.1.4 Database Views for Tracing rust-oracledb
+### <a name="dbviews"></a> 17.1.4 Database Views for Tracing rust-oracledb
 
 This section shows some of the Oracle Database views useful for tracing and
 monitoring rust-oracledb. Other views and columns not described here also
 contain useful information, such as the the views discussed in
 [End-to-end Tracing](#endtoendtracing) and [Tracing Bind Values](#tracingbind).
 
-#### <a name="vsession"></a> 16.1.4.1 V$SESSION
+#### <a name="vsession"></a> 17.1.4.1 V$SESSION
 
 The following table shows sample values for some [V$SESSION] columns. You may
 see other values if you change the defaults by using connection configuration
@@ -200,7 +200,7 @@ sample rust-oracledb value in the second column.
 | `PROGRAM` | The executable name of the Rust application or the value specified by calling [Config::set_program()](crate::Config::set_program) |
 | `TERMINAL` | `unknown`, unless set with [Config::set_terminal()](crate::Config::set_terminal) |
 
-#### <a name="vsessionconninfo"></a> 16.1.4.2 V$SESSION_CONNECT_INFO
+#### <a name="vsessionconninfo"></a> 17.1.4.2 V$SESSION_CONNECT_INFO
 
 The following table shows sample values for some `V$SESSION_CONNECT_INFO`
 columns. You may see other values if you set equivalent rust-oracledb
@@ -218,7 +218,7 @@ displays the sample rust-oracledb value.
 | `CLIENT_VERSION` | The rust-oracledb version, such as `0.1.0.0.0` |
 | `OSUSER` | The operating system user running the Rust application, such as `myusername`, or the value set with `Config::set_osuser()` |
 
-## <a name="lowleveltracing"></a> 16.2 Low Level Rust-oracledb Driver Tracing
+## <a name="lowleveltracing"></a> 17.2 Low Level Rust-oracledb Driver Tracing
 
 Low level tracing is mostly useful to maintainers of rust-oracledb.
 

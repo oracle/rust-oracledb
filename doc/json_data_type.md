@@ -1,4 +1,4 @@
-# <a name="jsondatatype"></a> 10. Using JSON Data
+# <a name="jsondatatype"></a> 11. Using JSON Data
 
 JSON data can be used with relational database features, including
 transactions, indexing, declarative querying, and views. You can project JSON
@@ -23,7 +23,7 @@ create table json_tab (
 );
 ```
 
-## <a name="insertjsondatatype"></a> 10.1 Inserting Oracle Database JSON Type
+## <a name="insertjsondatatype"></a> 11.1 Inserting Oracle Database JSON Type
 
 
 With Oracle Database 21c (or later), when using rust-oracledb, you can use
@@ -63,7 +63,7 @@ connection.execute(
 connection.commit()?;
 ```
 
-## <a name="fetchjsondatatype"></a> 10.2 Fetching Oracle Database JSON Type
+## <a name="fetchjsondatatype"></a> 11.2 Fetching Oracle Database JSON Type
 
 Fetching a JSON column returns an [oracledb::JsonValue](crate::JsonValue).
 This enum represents the JSON document as Rust values. JSON objects are returned
@@ -97,7 +97,7 @@ JsonObject(
 )
 ```
 
-## <a name="inbindtypemapping"></a> 10.3 IN Bind Type Mapping
+## <a name="inbindtypemapping"></a> 11.3 IN Bind Type Mapping
 
 When binding JSON data, use [oracledb::JsonValue](crate::JsonValue). The
 `JsonValue` variant determines the JSON value or Oracle extended JSON scalar
@@ -120,7 +120,7 @@ type that is sent to the database.
 | `JsonValue::BinaryFloat(f32)` | `BINARY_FLOAT` | `json_scalar(to_binary_float(15.5))` |
 | `JsonValue::Vector(Vector)` | `VECTOR` | `json_object('vector' value vector('[1,2]', 2, float32) returning json)` |
 
-## <a name="outbindtypemapping"></a> 10.4 Query and OUT Bind Type Mapping
+## <a name="outbindtypemapping"></a> 11.4 Query and OUT Bind Type Mapping
 
 When Oracle Database JSON values are fetched, rust-oracledb returns them as
 [JsonValue](crate::JsonValue). The JSON attribute type determines which
@@ -146,7 +146,7 @@ returned as the corresponding `JsonValue` variants.
 | Objects | `JsonValue::JsonObject(HashMap<String, JsonValue>)` |
 | `VECTOR` | `JsonValue::Vector(Vector)` |
 
-## <a name="pathexpr"></a> 10.5 SQL/JSON Path Expressions
+## <a name="pathexpr"></a> 11.5 SQL/JSON Path Expressions
 
 Oracle Database provides SQL access to JSON data using SQL/JSON path
 expressions. A path expression selects zero or more JSON values that match, or
@@ -193,7 +193,7 @@ ensure that an error is raised, use `ERROR ON ERROR`.
 For more information, see [SQL/JSON Path Expressions] in the Oracle JSON
 Developer's Guide.
 
-## <a name="accessrelationaldata"></a> 10.6 Accessing Relational Data as JSON
+## <a name="accessrelationaldata"></a> 11.6 Accessing Relational Data as JSON
 
 Oracle Database 12.2, or later, can convert relational data to JSON by using
 SQL JSON generation functions such as [JSON_OBJECT] and [JSON_ARRAYAGG].
@@ -264,7 +264,7 @@ This displays the following output:
 [{"deptid":10,"name":"Administration"},{"deptid":20,"name":"Marketing"},{"deptid":30,"name":"Purchasing"},{"deptid":40,"name":"Human Resources"}]
 ```
 
-## <a name="jsondualityviews"></a> 10.7 JSON-Relational Duality Views
+## <a name="jsondualityviews"></a> 11.7 JSON-Relational Duality Views
 
 Oracle AI Database 26ai JSON-Relational Duality Views allow data to be stored
 as rows in tables to provide the benefits of the relational model and SQL

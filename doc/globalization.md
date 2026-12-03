@@ -1,6 +1,6 @@
-# <a name="globalization"></a> 15. Character Sets and Globalization
+# <a name="globalization"></a> 16. Character Sets and Globalization
 
-## <a name="dbcharset"></a> 15.1 Database Character Set
+## <a name="dbcharset"></a> 16.1 Database Character Set
 
 Data fetched from and sent to Oracle Database is mapped between the
 [database character set] and the UTF-8 client character set used by
@@ -14,7 +14,7 @@ FROM nls_database_parameters
 WHERE parameter = 'NLS_CHARACTERSET';
 ```
 
-## <a name="dbnationalcharset"></a> 15.2 Database National Character Set
+## <a name="dbnationalcharset"></a> 16.2 Database National Character Set
 
 The [national character set] is used for NCHAR, NVARCHAR2, and NCLOB data
 types.
@@ -27,7 +27,7 @@ FROM nls_database_parameters
 WHERE parameter = 'NLS_NCHAR_CHARACTERSET';
 ```
 
-## <a name="setclientcharset"></a> 15.3 Setting the Client Character Set
+## <a name="setclientcharset"></a> 16.3 Setting the Client Character Set
 
 Rust-oracledb uses UTF-8 for character data. There are no connection parameters
 for setting a different client encoding.

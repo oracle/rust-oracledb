@@ -1,4 +1,4 @@
-# <a name="bind"></a> 5. Using Bind Variables
+# <a name="bind"></a> 6. Using Bind Variables
 
 SQL and PL/SQL statements that pass data to and from Oracle Database should
 use placeholders in SQL and PL/SQL statements that mark where data is supplied
@@ -45,11 +45,11 @@ placeholder where a column name or a table name is required. Bind variable
 placeholders also cannot be used in Data Definition Language (DDL) statements,
 such as CREATE TABLE or ALTER statements.
 
-## <a name="binding"></a> 5.1 Binding by Name or Position
+## <a name="binding"></a> 6.1 Binding by Name or Position
 
 Binding can be done "by name" or "by position".
 
-### <a name="bindbyname"></a> 5.1.1 Bind by Name
+### <a name="bindbyname"></a> 6.1.1 Bind by Name
 
 A named bind is performed when the bind variables in the Rust statement use the
 names of placeholders in the SQL or PL/SQL statement. To execute SQL statements
@@ -84,7 +84,7 @@ connection.execute_named(
 )?;
 ```
 
-### <a name="bindbyposition"></a> 5.1.2 Bind by Position
+### <a name="bindbyposition"></a> 6.1.2 Bind by Position
 
 Positional binding occurs when a slice of bind values is passed to
 [Connection::execute()](crate::Connection::execute). For example:
@@ -121,7 +121,7 @@ bind values can be supplied as a slice containing one value. For example:
 connection.execute("DELETE FROM departments WHERE department_id = :1", &[&280])?;
 ```
 
-## <a name="dupbindplaceholders"></a> 5.2 Duplicate Bind Variable Placeholders
+## <a name="dupbindplaceholders"></a> 6.2 Duplicate Bind Variable Placeholders
 
 [Binding by name](#bindbyname) is recommended when bind variable placeholder
 names are repeated in statements.
@@ -141,7 +141,7 @@ block and values should not be repeated.
 
 Binding by name does not have these issues.
 
-## <a name="binddir"></a> 5.3 Bind Direction
+## <a name="binddir"></a> 6.3 Bind Direction
 
 The caller can supply data to the database (IN), the database can return data
 to the caller (OUT) or the caller can supply initial data to the database and
@@ -151,7 +151,7 @@ known as the bind direction.
 The examples shown above have all supplied data to the database and are
 classified as IN bind variables.
 
-## <a name="outbindtypes"></a> 5.4 Binding OUT Values by Database Type
+## <a name="outbindtypes"></a> 6.4 Binding OUT Values by Database Type
 
 For pure OUT bind variables, pass the Oracle Database type that should be used
 for the returned value.
@@ -182,7 +182,7 @@ let mut result = connection.execute_named(
 let out_val: i32 = result.out_bind_data().get(0)?;
 ```
 
-## <a name="bindnull"></a> 5.5 Binding Null Values
+## <a name="bindnull"></a> 6.5 Binding Null Values
 
 To insert a NULL into a character column you can use `Option<T>`. The type `T`
 is important because a NULL value has no type by itself. The type
@@ -205,7 +205,7 @@ connection.execute(
 )?;
 ```
 
-## <a name="bindrowid"></a> 5.6 Binding ROWID Values
+## <a name="bindrowid"></a> 6.6 Binding ROWID Values
 
 The pseudo-column ROWID uniquely identifies a row in a table. In rust-oracledb,
 ROWID values are fetched as strings and can be bound as strings.
@@ -226,7 +226,7 @@ connection.execute(
 )?;
 ```
 
-## <a name="bindurowid"></a> 5.7 Binding UROWID Values
+## <a name="bindurowid"></a> 6.7 Binding UROWID Values
 
 Universal rowids (UROWID) can represent both physical rowids and logical
 rowids, such as those used by index-organized tables. In rust-oracledb, UROWID
@@ -250,7 +250,7 @@ let row = connection.query_row(
 let name: String = row.get(0)?;
 ```
 
-## <a name="dml-returning-bind"></a> 5.8 DML RETURNING Bind Variables
+## <a name="dml-returning-bind"></a> 6.8 DML RETURNING Bind Variables
 
 When a RETURNING clause is used with a DML statement like UPDATE, INSERT, or
 DELETE, the values are returned to the application through the use of OUT bind
@@ -291,7 +291,7 @@ returned string value. Since the WHERE clause matches one row, the vector
 contains one item. If multiple rows were updated, the vector would contain
 one item for each updated row.
 
-## <a name="multiplevalueswherein"></a> 5.9 Binding Multiple Values to a SQL WHERE IN Clause
+## <a name="multiplevalueswherein"></a> 6.9 Binding Multiple Values to a SQL WHERE IN Clause
 
 To bind multiple values in a SQL WHERE IN clause, create one bind placeholder
 for each value. A Rust `Vec<T>` cannot be bound directly to a single placeholder
@@ -425,7 +425,7 @@ In the above example, the employee_id value is bound to :1. The five last_names
 values are bound to :2 through :6. Use *Some(value)* for names you want to search
 for, and *None* for unused bind positions.
 
-### <a name="bindinlist"></a> 5.9.1 Binding a Large Number of Items in an IN List
+### <a name="bindinlist"></a> 6.9.1 Binding a Large Number of Items in an IN List
 
 The number of items in an IN list is limited to 65535 in Oracle Database
 version 26, and to 1000 in earlier versions. If you exceed the limit, the
@@ -458,7 +458,7 @@ The best way to do the `<something that returns a list of values>` depends on
 how the data is initially represented and the number of items. For example, you
 might look at using a global temporary table.
 
-## <a name="bindcoltblnames"></a> 5.10 Binding Column and Table Names
+## <a name="bindcoltblnames"></a> 6.10 Binding Column and Table Names
 
 Table names cannot be bound in SQL queries. You can concatenate text to
 build up a SQL statement, but ensure that you use an Allow List or other

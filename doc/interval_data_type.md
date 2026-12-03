@@ -1,10 +1,10 @@
-# <a name="intervaldatatype"></a> 11. Using INTERVAL Data
+# <a name="intervaldatatype"></a> 12. Using INTERVAL Data
 
 Oracle Database supports two INTERVAL data types that store time durations -
 INTERVAL YEAR TO MONTH and INTERVAL DAY TO SECOND. For more information on
 these data types, see [Oracle Interval Types].
 
-## <a name="intervalym"></a> 11.1 Using INTERVAL YEAR TO MONTH Data
+## <a name="intervalym"></a> 12.1 Using INTERVAL YEAR TO MONTH Data
 
 The INTERVAL YEAR TO MONTH data type stores a period of time using years and
 months.
@@ -15,7 +15,7 @@ To create a table with a column for INTERVAL DAY TO SECOND data, for example:
 CREATE TABLE Table_IntervalYM (IntervalYM_Col INTERVAL YEAR TO MONTH);
 ```
 
-### <a name="insertintervalym"></a> 11.1.1 Inserting INTERVAL YEAR TO MONTH Data
+### <a name="insertintervalym"></a> 12.1.1 Inserting INTERVAL YEAR TO MONTH Data
 
 To insert into an INTERVAL YEAR TO MONTH Data column, create an
 [OracleIntervalYM](crate::OracleIntervalYM) value. You can define the years and
@@ -37,7 +37,7 @@ connection.execute(
 )?;
 ```
 
-### <a name="fetchintervalym"></a> 11.1.2 Fetching INTERVAL YEAR TO MONTH Data
+### <a name="fetchintervalym"></a> 12.1.2 Fetching INTERVAL YEAR TO MONTH Data
 
 To query an INTERVAL YEAR TO MONTH column, you can use:
 
@@ -61,7 +61,7 @@ This query prints the following output:
 IntervalYM { years: 2, months: 3 }
 ```
 
-## <a name="intervalds"></a> 11.2 Using INTERVAL DAY TO SECOND Data
+## <a name="intervalds"></a> 12.2 Using INTERVAL DAY TO SECOND Data
 
 The INTERVAL DAY TO SECOND data type stores a period of time using days, hours,
 minutes, seconds, and fractional seconds.
@@ -72,7 +72,7 @@ To create a table with a column for INTERVAL DAY TO SECOND data, for example:
 create table Table_IntervalDS (IntervalDS_Col INTERVAL DAY TO SECOND);
 ```
 
-### <a name="insertintervalds"></a> 11.2.1 Inserting INTERVAL DAY TO SECOND Data
+### <a name="insertintervalds"></a> 12.2.1 Inserting INTERVAL DAY TO SECOND Data
 
 To insert into an INTERVAL DAY TO SECOND column, create an
 [OracleIntervalDS](crate::OracleIntervalDS) value. You can define the days,
@@ -96,7 +96,7 @@ connection.execute(
 )?;
 ```
 
-### <a name="fetchintervalds"></a> 11.2.2 Fetching INTERVAL DAY TO SECOND Data
+### <a name="fetchintervalds"></a> 12.2.2 Fetching INTERVAL DAY TO SECOND Data
 
 To query an INTERVAL DAY TO SECOND column, you can use:
 
