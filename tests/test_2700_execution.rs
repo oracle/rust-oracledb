@@ -797,3 +797,64 @@ fn test_2729(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     assert_eq!(result.rows_affected(), 0);
     Ok(())
 }
+
+#[rstest]
+/// Tests define requirements are handled correctly.
+#[case::no_rows(0)]
+#[case::one_row(1)]
+#[case::many_rows(200)]
+fn test_2730(
+    conn: oracledb::Connection,
+    #[case] num_rows: usize,
+) -> Result<(), oracledb::Error> {
+    let table_name = format!("test_2730_{num_rows}");
+    let _guard = common::create_table(
+        &conn,
+        &table_name,
+        "id number primary key, text clob",
+    )?;
+
+    // define method for populating the table
+    let populate_table = || -> Result<(), oracledb::Error> {
+        let sql = format!(
+            r#"
+            insert into {table_name}
+            select level, to_clob(level) from dual
+            connect by level <= 200
+            "#
+        );
+        conn.execute(&sql, &[])?;
+        conn.commit()
+    };
+
+    // define method for fetching from the table and confirming the correct
+    // number of rows were fetched
+    let perform_fetch = || -> Result<(), oracledb::Error> {
+        let sql =
+            format!("select * from {table_name} where rownum <= {num_rows}");
+        let mut count = 0;
+        for row in conn.query(&sql, &[])? {
+            row?;
+            count += 1;
+        }
+        assert_eq!(count, num_rows);
+        Ok(())
+    };
+
+    // populate table and perform two fetches to ensure that the statement is
+    // fully cached
+    populate_table()?;
+    perform_fetch()?;
+    perform_fetch()?;
+
+    // use another connection to truncate the table, then populate the table
+    // and perform two more fetches to ensure that the defines are handled
+    // correctly
+    let other_conn = common::conn();
+    other_conn.execute(&format!("truncate table {table_name}"), &[])?;
+    populate_table()?;
+    perform_fetch()?;
+    perform_fetch()?;
+
+    Ok(())
+}

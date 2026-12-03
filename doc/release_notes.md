@@ -50,6 +50,9 @@
 1.  Fixed bug which kept DRCP servers busy after connections were returned to
     a client pool
     ([issue 98](https://github.com/oracle/rust-oracledb/issues/98)).
+1.  Fixed bug that prevented correct fetching of rows containing LOBs when the
+    table is truncated, dropped and recreated or otherwise invalidated
+    ([issue 106](https://github.com/oracle/rust-oracledb/issues/106)).
 1.  Upgraded `arrow-array` and `arrow-schema` dependencies to version 60.2.0.
 
 

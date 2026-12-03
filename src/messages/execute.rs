@@ -422,6 +422,11 @@ impl Message for ExecuteMessage<'_, '_> {
         }
     }
 
+    /// Called after deserialization has taken place and performs bookkeeping
+    /// on the statement. It also determines if an error took place or not. If
+    /// a statement is executed and rows are fetched (or the end of fetch has
+    /// been detected) then a define is not required, even if normally such a
+    /// define would be required.
     fn post_deserialize(
         &mut self,
         client: &mut Client,
@@ -429,7 +434,14 @@ impl Message for ExecuteMessage<'_, '_> {
     ) -> Result<(), Error> {
         self.statement.set_cursor_id(resp.get_cursor_id());
         self.statement.set_binds_not_changed();
-        resp.check_for_statement_error(client, self.statement)
+        let result = resp.check_for_statement_error(client, self.statement);
+        if self.statement.requires_define()
+            && (resp.is_end_of_fetch()
+                || resp.get_rowcount(self.statement) > 0)
+        {
+            self.statement.clear_requires_define();
+        }
+        result
     }
 
     /// Runs before deserialization takes place. Ensures that the size of the
@@ -440,6 +452,9 @@ impl Message for ExecuteMessage<'_, '_> {
         resp.set_num_columns(self.statement.out_metadata().len());
     }
 
+    /// Returns whether the message needs to be sent a second time in order to
+    /// complete the execution. Currently this occurs when a define is required
+    /// (LOB columns detected) or when renegotiation is required.
     fn resend_needed(&self) -> bool {
         self.data_types_message.is_some() || self.statement.requires_define()
     }
