@@ -234,6 +234,14 @@ impl CachedStatement {
         self.requires_define = false;
     }
 
+    /// Clears the state of the cursor.
+    pub(crate) fn clear_state(&mut self) {
+        self.cursor_id = 0;
+        self.out_metadata.clear();
+        self.binds_changed = false;
+        self.requires_define = false;
+    }
+
     /// Creates a clone of the statement with the specified options.
     pub(crate) fn clone_with_options(
         &self,

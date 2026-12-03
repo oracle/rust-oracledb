@@ -30,6 +30,7 @@
 //-----------------------------------------------------------------------------
 
 mod error_info;
+mod session_info;
 
 use crate::client::Client;
 use crate::client::ClientRef;
@@ -47,6 +48,7 @@ use crate::statement::CachedStatement;
 
 pub use error_info::DbError;
 use error_info::ErrorInfo;
+use session_info::SessionInfo;
 
 pub(crate) struct Response {
     packet_type: u8,
@@ -65,6 +67,7 @@ pub(crate) struct Response {
     call_status: u32,
     end_of_fetch: bool,
     flush_out_binds: bool,
+    session_info: Option<SessionInfo>,
 }
 
 impl Response {
@@ -261,24 +264,8 @@ impl Response {
                 let _replay_context = buf.read_bytes_with_double_length()?;
             }
             constants::TTC_SERVER_PIGGYBACK_SESS_RET => {
-                buf.read_ub2()?;
-                buf.read_u8()?;
-                let num_elements = buf.read_ub2()?;
-                if num_elements > 0 {
-                    buf.read_u8()?;
-                    for _ in 0..num_elements {
-                        if buf.read_ub2()? > 0 {
-                            let _key = buf.read_bytes_with_length()?;
-                        }
-                        if buf.read_ub2()? > 0 {
-                            let _value = buf.read_bytes_with_length()?;
-                        }
-                        let _session_flags = buf.read_ub2()?;
-                    }
-                }
-                let _flags = buf.read_ub4()?;
-                let _session_id = buf.read_ub4()?;
-                let _serial_num = buf.read_ub2()?;
+                let session_info = SessionInfo::deserialize(buf)?;
+                self.session_info = Some(session_info);
             }
             constants::TTC_SERVER_PIGGYBACK_SESS_SIGNATURE => {
                 let _num_dtys = buf.read_ub2()?;
@@ -458,6 +445,7 @@ impl Response {
             call_status: 0,
             end_of_fetch: false,
             flush_out_binds: false,
+            session_info: None,
         }
     }
 
@@ -549,6 +537,11 @@ impl Response {
     /// Takes the rows from the response and returns them.
     pub(crate) fn take_rows(&mut self) -> Option<Vec<DbRow>> {
         self.rows.take()
+    }
+
+    /// Takes the session info from the response and returns it.
+    pub(crate) fn take_session_info(&mut self) -> Option<SessionInfo> {
+        self.session_info.take()
     }
 
     /// Takes the warning from the response and returns them.

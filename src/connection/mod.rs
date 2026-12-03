@@ -274,7 +274,7 @@ impl Connection {
 
     /// Returns the serial number of the connection to the database.
     pub fn serial_num(&self) -> Result<usize, Error> {
-        Ok(self.get_impl()?.get_serial_num())
+        self.get_impl()?.get_serial_num()
     }
 
     /// Returns the service name used to connect to the database.
@@ -284,7 +284,7 @@ impl Connection {
 
     /// Returns the session id of the connection to the database.
     pub fn session_id(&self) -> Result<usize, Error> {
-        Ok(self.get_impl()?.get_session_id())
+        self.get_impl()?.get_session_id()
     }
 
     /// Sets the action associated with the connection. This is the same as

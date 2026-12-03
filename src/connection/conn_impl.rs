@@ -219,8 +219,8 @@ impl ConnImpl {
     }
 
     /// Returns the serial number of the connection to the database.
-    pub fn get_serial_num(&self) -> usize {
-        self.db_info.get_serial_num()
+    pub fn get_serial_num(&self) -> Result<usize, Error> {
+        Ok(self.client_ref.lock()?.get_serial_num())
     }
 
     /// Returns the version of the database.
@@ -234,8 +234,8 @@ impl ConnImpl {
     }
 
     /// Returns the session id of the connection to the database.
-    pub fn get_session_id(&self) -> usize {
-        self.db_info.get_session_id()
+    pub fn get_session_id(&self) -> Result<usize, Error> {
+        Ok(self.client_ref.lock()?.get_session_id())
     }
 
     /// Pings the database.

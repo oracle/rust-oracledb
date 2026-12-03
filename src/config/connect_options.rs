@@ -641,6 +641,15 @@ impl Description {
         self.sid.as_deref().unwrap_or("")
     }
 
+    /// Returns whether the configuration uses DRCP or not.
+    pub(crate) fn uses_drcp(&self) -> bool {
+        if let Some(ref server_type) = self.server_type {
+            server_type.eq_ignore_ascii_case("pooled")
+        } else {
+            false
+        }
+    }
+
     /// Validates the description.
     pub(crate) fn validate(&self, connect_string: &str) -> Result<(), Error> {
         if self.address_lists.is_empty() {

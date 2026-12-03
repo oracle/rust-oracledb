@@ -35,8 +35,6 @@ use crate::ora_version::OracleVersion;
 pub(crate) struct DbInfo {
     max_open_cursors: usize,
     max_identifier_length: usize,
-    session_id: usize,
-    serial_num: usize,
     db_domain: String,
     db_name: String,
     service_name: String,
@@ -70,11 +68,6 @@ impl DbInfo {
         self.max_open_cursors
     }
 
-    /// Returns the serial number of the connection to the database.
-    pub(crate) fn get_serial_num(&self) -> usize {
-        self.serial_num
-    }
-
     /// Returns the version of the database.
     pub(crate) fn get_server_version(&self) -> OracleVersion {
         self.server_version.clone()
@@ -85,18 +78,11 @@ impl DbInfo {
         &self.service_name
     }
 
-    /// Returns the session id of the connection to the database.
-    pub(crate) fn get_session_id(&self) -> usize {
-        self.session_id
-    }
-
     /// Returns a new structure populated from the client and auth message.
     pub(crate) fn new(client: &Client, auth_message: &AuthMessage) -> DbInfo {
         DbInfo {
             max_open_cursors: auth_message.get_max_open_cursors(),
             max_identifier_length: auth_message.get_max_identifier_length(),
-            session_id: auth_message.get_session_id(),
-            serial_num: auth_message.get_serial_num(),
             db_domain: auth_message.get_db_domain(),
             db_name: auth_message.get_db_name(),
             service_name: auth_message.get_service_name(),

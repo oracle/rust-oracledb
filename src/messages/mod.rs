@@ -44,6 +44,7 @@ mod marker;
 mod ping;
 mod protocol;
 mod rollback;
+mod session_release;
 
 use crate::client::Client;
 use crate::constants;
@@ -314,3 +315,4 @@ pub(crate) use marker::MarkerMessage;
 pub(crate) use ping::PingMessage;
 pub(crate) use protocol::ProtocolMessage;
 pub(crate) use rollback::RollbackMessage;
+pub(crate) use session_release::SessionReleaseMessage;

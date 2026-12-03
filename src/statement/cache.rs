@@ -119,6 +119,16 @@ impl StatementCache {
         Ok(statement)
     }
 
+    /// Clears any open cursors and removes the list of cursors that need to be
+    /// closed on the next round trip. This is required when a DRCP session
+    /// change has been detected as the cursor ID values are invalidated.
+    pub(crate) fn clear_open_cursors(&mut self) {
+        self.cursors_to_close.clear();
+        for statement in self.cached_statements.iter_mut().flatten() {
+            statement.clear_state();
+        }
+    }
+
     /// Close any cursor associated with the statement.
     pub(crate) fn close_cursor(&mut self, info: &CachedStatement) {
         if info.has_cursor() && !info.is_nested() {
