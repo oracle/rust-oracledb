@@ -32,15 +32,15 @@ use common::conn;
 use rstest::*;
 use std::io::{Read, Write};
 
-/// Owns the server files used by one BFILE test in a configured directory.
-struct BfileFixture {
+/// Owns the server files used by BFILE tests in a configured directory.
+struct BfileManager {
     conn: oracledb::Connection,
     directory: String,
     file_prefix: String,
     files: Vec<String>,
 }
 
-impl BfileFixture {
+impl BfileManager {
     fn fetch(&self, filename: &str) -> Result<oracledb::Lob, oracledb::Error> {
         let filename = format!("{}-{filename}", self.file_prefix);
         let mut row = self.conn.query_row(
@@ -48,20 +48,6 @@ impl BfileFixture {
             &[&self.directory, &filename],
         )?;
         row.take(0)
-    }
-
-    fn new() -> Option<Self> {
-        let Ok(directory) = std::env::var("RSO_TEST_DIRECTORY_NAME") else {
-            common::skip_test("requires RSO_TEST_DIRECTORY_NAME");
-            return None;
-        };
-
-        Some(Self {
-            conn: common::conn(),
-            directory,
-            file_prefix: format!("rso-bfile-{}", uuid::Uuid::new_v4()),
-            files: Vec::new(),
-        })
     }
 
     fn write_file(
@@ -94,7 +80,7 @@ impl BfileFixture {
     }
 }
 
-impl Drop for BfileFixture {
+impl Drop for BfileManager {
     fn drop(&mut self) {
         for filename in &self.files {
             let _ = self.conn.execute(
@@ -105,9 +91,32 @@ impl Drop for BfileFixture {
     }
 }
 
+#[fixture]
+/// Fixture that returns the object that manages files created in the
+/// configured directory.
+fn bfile_manager(conn: oracledb::Connection) -> Option<BfileManager> {
+    if let Ok(directory) = std::env::var("RSO_TEST_DIRECTORY_NAME") {
+        Some(BfileManager {
+            conn,
+            directory,
+            file_prefix: format!("rso-bfile-{}", uuid::Uuid::new_v4()),
+            files: Vec::new(),
+        })
+    } else {
+        common::skip_test("requires RSO_TEST_DIRECTORY_NAME");
+        None
+    }
+}
+
 /// Fetching a non-null BFILE returns a read-only LOB with either fetch mode.
 #[rstest]
-fn test_3600(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+fn test_3600(
+    conn: oracledb::Connection,
+    bfile_manager: Option<BfileManager>,
+) -> Result<(), oracledb::Error> {
+    if bfile_manager.is_none() {
+        return Ok(());
+    }
     let sql =
         "select bfilename('RSO_MISSING_DIRECTORY', 'missing.bin') from dual";
     for fetch_lobs in [false, true] {
@@ -156,15 +165,17 @@ fn test_3601(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 }
 
 /// Tests BFILE operations using a file populated with known data.
-#[test]
-fn test_3602() -> Result<(), oracledb::Error> {
-    let Some(mut fixture) = BfileFixture::new() else {
+#[rstest]
+fn test_3602(
+    bfile_manager: Option<BfileManager>,
+) -> Result<(), oracledb::Error> {
+    let Some(mut manager) = bfile_manager else {
         return Ok(());
     };
     // Includes every byte value and spans multiple 17-byte reads.
     let contents: Vec<u8> = (0..4099).map(|i| (i % 256) as u8).collect();
-    fixture.write_file("data.bin", &contents)?;
-    let mut lob = fixture.fetch("data.bin")?;
+    manager.write_file("data.bin", &contents)?;
+    let mut lob = manager.fetch("data.bin")?;
     assert_eq!(lob.db_type(), oracledb::DB_TYPE_BFILE);
     assert!(lob.file_exists()?);
     assert!(!lob.is_open()?);
@@ -187,7 +198,7 @@ fn test_3602() -> Result<(), oracledb::Error> {
     assert!(!lob.is_open()?);
     assert_eq!(data, contents);
 
-    let mut auto_open_lob = fixture.fetch("data.bin")?;
+    let mut auto_open_lob = manager.fetch("data.bin")?;
     let mut auto_open_data = Vec::new();
     auto_open_lob.read_to_end(&mut auto_open_data)?;
     assert_eq!(auto_open_data, contents);
@@ -196,13 +207,15 @@ fn test_3602() -> Result<(), oracledb::Error> {
 }
 
 /// An empty server file exists and reads as an empty byte stream.
-#[test]
-fn test_3603() -> Result<(), oracledb::Error> {
-    let Some(mut fixture) = BfileFixture::new() else {
+#[rstest]
+fn test_3603(
+    bfile_manager: Option<BfileManager>,
+) -> Result<(), oracledb::Error> {
+    let Some(mut manager) = bfile_manager else {
         return Ok(());
     };
-    fixture.write_file("empty.bin", &[])?;
-    let mut lob = fixture.fetch("empty.bin")?;
+    manager.write_file("empty.bin", &[])?;
+    let mut lob = manager.fetch("empty.bin")?;
     assert!(lob.file_exists()?);
     assert_eq!(lob.get_size()?, 0);
     let mut data = Vec::new();
@@ -212,13 +225,16 @@ fn test_3603() -> Result<(), oracledb::Error> {
     Ok(())
 }
 
-/// A missing file in a valid server directory does not exist and cannot be read.
-#[test]
-fn test_3604() -> Result<(), oracledb::Error> {
-    let Some(fixture) = BfileFixture::new() else {
+/// A missing file in a valid server directory does not exist and cannot be
+/// read.
+#[rstest]
+fn test_3604(
+    bfile_manager: Option<BfileManager>,
+) -> Result<(), oracledb::Error> {
+    let Some(manager) = bfile_manager else {
         return Ok(());
     };
-    let mut lob = fixture.fetch("missing.bin")?;
+    let mut lob = manager.fetch("missing.bin")?;
     assert!(!lob.file_exists()?);
     assert!(lob.read(&mut [0; 17]).is_err());
     Ok(())

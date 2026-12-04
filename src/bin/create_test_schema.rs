@@ -58,12 +58,14 @@ fn main() -> Result<(), oracledb::Error> {
             create procedure,
             create type,
             create view,
-            select any dictionary,
             unlimited tablespace
         to {}
         "#,
         test_config.user
     );
+    admin_conn.execute(&grant_statement, &[])?;
+    let grant_statement =
+        format!("grant select on sys.v_$sql_monitor to {}", test_config.user);
     admin_conn.execute(&grant_statement, &[])?;
 
     // create proxy user and add needed grants

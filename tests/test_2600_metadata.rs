@@ -327,7 +327,7 @@ fn test_2606(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         return Ok(());
     }
     let cursor = conn.query(
-        "select json_object('metadata' value true returning json)",
+        "select json_object('metadata' value 'true' returning json) from dual",
         &[],
     )?;
     assert_eq!(cursor.columns()[0].db_type(), oracledb::DB_TYPE_JSON);
