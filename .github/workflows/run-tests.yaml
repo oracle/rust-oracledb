@@ -1,0 +1,71 @@
+name: run-tests
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  run_tests:
+    runs-on: [ self-hosted, Linux, X64, OracleTestPilot ]
+    strategy:
+      fail-fast: false
+      matrix:
+        rdbms:
+          - base-database-service-19c
+          - base-database-service-21c
+          - base-database-service-26ai
+          - autonomous-transaction-processing-serverless-19c
+          - autonomous-transaction-processing-serverless-26ai
+          - base-database-service-26ai-rac
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1r
+
+      - name: Generate password for test users
+        id: secure-string
+        run: |
+          while true; do
+            RANDOM_STR=$(openssl rand -base64 20 | head -c 16)
+            if [[ "$RANDOM_STR" =~ [0-9] ]]; then
+              break
+            fi
+          done
+          echo "::add-mask::$RANDOM_STR"
+          echo "value=$RANDOM_STR" >> $GITHUB_OUTPUT
+
+      - name: Create test database
+        id: create-database
+        uses: oracle-actions/setup-testpilot@ad55a0d7294112c44a9cc9a38f4b3d293da8fcf0 # 1.0.31
+        with:
+          oci-service: ${{ matrix.rdbms }}
+          action: create
+          user: RSOTEST_ADMIN
+          fully-qualified-names: true
+
+      - name: Add Cargo to PATH
+        run: echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Run tests
+        env:
+          RSO_TEST_CONNECT_STRING: ${{ steps.create-database.outputs.connection_string_suffix }}
+          RSO_TEST_ADMIN_USER: ${{ steps.create-database.outputs.database_user }}
+          RSO_TEST_ADMIN_PASSWORD: ${{ steps.create-database.outputs.database_password }}
+          RSO_TEST_MAIN_USER: RSOTEST_${{ github.run_number }}
+          RSO_TEST_MAIN_PASSWORD: ${{ steps.secure-string.outputs.value }}
+          RSO_TEST_PROXY_USER: RSOTESTPROXY_${{ github.run_number }}
+          RSO_TEST_PROXY_PASSWORD: ${{ steps.secure-string.outputs.value }}
+          RUST_BACKTRACE: full
+        run: |
+          EXIT_CODE=0
+          cargo +1.99.1 run --bin create_test_schema
+          cargo +1.99.1 test --all-features || EXIT_CODE=1
+          cargo +1.99.1 run --bin drop_test_schema || EXIT_CODE=1
+          exit $EXIT_CODE
+
+      - uses: oracle-actions/setup-testpilot@ad55a0d7294112c44a9cc9a38f4b3d293da8fcf0 # 1.0.31
+        if: always()
+        with:
+          oci-service: ${{ matrix.rdbms }}
+          action: delete
+          user: RSOTEST_ADMIN
