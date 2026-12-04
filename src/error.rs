@@ -148,6 +148,8 @@ impl From<std::io::Error> for Error {
             || e.kind() == std::io::ErrorKind::TimedOut
         {
             Error::new(ErrorKind::CallTimeoutExceeded, None)
+        } else if e.kind() == std::io::ErrorKind::UnexpectedEof {
+            Error::new(ErrorKind::DeadConnection, Some(Box::new(e)))
         } else {
             Error::new(ErrorKind::StreamOperation, Some(Box::new(e)))
         }

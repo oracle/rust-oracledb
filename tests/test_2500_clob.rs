@@ -364,6 +364,6 @@ fn test_2518(
     let io_error = lob.read_to_string(&mut String::new()).unwrap_err();
     let error =
         io_error.get_ref().unwrap().downcast_ref::<oracledb::Error>().unwrap();
-    assert!(matches!(error.kind(), oracledb::ErrorKind::DeadConnection));
+    assert_eq!(error.kind(), &oracledb::ErrorKind::DeadConnection);
     Ok(())
 }

@@ -58,6 +58,7 @@ use crate::config::Address;
 use crate::config::Config;
 use crate::constants;
 use crate::error::Error;
+use crate::error::ErrorKind;
 use crate::packet::Packet;
 
 enum LowLevelTransport {
@@ -323,7 +324,14 @@ impl Transport {
             print_packet(&header, data);
         }
         if let Some(t) = self.low_level_transport.as_mut() {
-            t.write_all(data)?;
+            let result = t.write_all(data);
+            if let Err(ref e) = result
+                && e.kind() == &ErrorKind::DeadConnection
+            {
+                let _ = t.shutdown();
+                self.low_level_transport = None;
+            }
+            return result;
         }
         Ok(())
     }
