@@ -128,8 +128,12 @@ impl Response {
     }
 
     /// Checks to see if any error has taken place and, if so, returns it.
-    pub(crate) fn check_for_error(&mut self) -> Result<(), Error> {
-        self.take_db_error().map_or(Ok(()), |e| Err(Error::db_error(e)))
+    pub(crate) fn check_for_error(
+        &mut self,
+        client: &mut Client,
+    ) -> Result<(), Error> {
+        self.take_db_error()
+            .map_or(Ok(()), |e| Err(client.check_for_dead_connection(e)))
     }
 
     /// Checks to see if any error has taken place after executing a statement
@@ -151,7 +155,7 @@ impl Response {
                 if db_error.should_close_cursor() {
                     client.close_cursor(statement);
                 }
-                Err(Error::db_error(db_error))
+                Err(client.check_for_dead_connection(db_error))
             }
         } else {
             Ok(())

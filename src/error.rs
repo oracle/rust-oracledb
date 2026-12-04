@@ -535,12 +535,21 @@ impl Error {
         )
     }
 
+    /// Returns an error raised by the database.
     pub(crate) fn db_error(db_error: DbError) -> Error {
         Error::new(ErrorKind::DbError(db_error), None)
     }
 
+    /// Returns a dead connection error that took place because the network
+    /// socket was closed.
     pub(crate) fn dead_connection() -> Error {
         Error::new(ErrorKind::DeadConnection, None)
+    }
+
+    /// Returns a dead connection error that took place because of a database
+    /// error.
+    pub(crate) fn dead_connection_from_db_error(cause: Error) -> Error {
+        Error::new(ErrorKind::DeadConnection, Some(Box::new(cause)))
     }
 
     /// Creates an error for attempting Deep Data Security over a non-TCPS

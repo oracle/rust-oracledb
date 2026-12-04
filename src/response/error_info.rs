@@ -147,6 +147,18 @@ impl std::fmt::Display for DbError {
 }
 
 impl DbError {
+    /// Returns whether the database error returned results in a dead
+    /// connection. This allows the driver to return a dead connection error
+    /// consistently.
+    pub(crate) fn is_dead_connection(&self) -> bool {
+        matches!(
+            self.code,
+            constants::DB_ERR_NUM_EXCEEDED_IDLE_TIME
+                | constants::DB_ERR_NUM_SESSION_KILLED
+                | constants::DB_ERR_NUM_SESSION_TERMINATED
+        )
+    }
+
     /// Returns whether or not a database error should result in the statement
     /// that executed it being closed (and therefore reparsed when another
     /// attempt to execute it takes place). Data integrity errors are known to

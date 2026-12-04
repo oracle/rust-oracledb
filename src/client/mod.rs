@@ -65,6 +65,7 @@ use crate::messages::RollbackMessage;
 use crate::messages::SessionReleaseMessage;
 use crate::ora_type::OracleIntervalDS;
 use crate::read_buffer::ReadBuffer;
+use crate::response::DbError;
 use crate::response::Response;
 use crate::row::DbRow;
 use crate::row::Row;
@@ -687,6 +688,23 @@ impl Client {
             result.map(|_| ())
         } else {
             Err(Error::no_credentials())
+        }
+    }
+
+    /// Checks whether the database error resulted in a dead connection, and if
+    /// so, closes the transport and returns a dead connection error;
+    /// otherwise, it returns the database error.
+    pub(crate) fn check_for_dead_connection(
+        &mut self,
+        db_error: DbError,
+    ) -> Error {
+        let is_dead_connection = db_error.is_dead_connection();
+        let err = Error::db_error(db_error);
+        if is_dead_connection {
+            let _ = self.transport.close();
+            Error::dead_connection_from_db_error(err)
+        } else {
+            err
         }
     }
 

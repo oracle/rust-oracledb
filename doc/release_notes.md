@@ -36,6 +36,11 @@
     instead of ``object_type()`` as before for consistency. The return type is
     now always a reference and the method on the ``Metadata`` struct no longer
     returns an error.
+1.  Database errors that result in a dead connection are now consistently
+    returned as
+    [ErrorKind::DeadConnection](crate::ErrorKind::DeadConnection) and the
+    transport is closed so that subsequent attempts to use the connection will
+    fail consistently.
 1.  Errors are now returned instead of panicking for unknown packet types,
     non-numeric error codes in refuse packets and requests for Native Network
     Encryption and Data Integrity (NNE)

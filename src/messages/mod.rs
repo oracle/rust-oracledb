@@ -268,10 +268,10 @@ pub(crate) trait Message {
     /// default processing is to check the response for an error.
     fn post_deserialize(
         &mut self,
-        _client: &mut Client,
+        client: &mut Client,
         resp: &mut Response,
     ) -> Result<(), Error> {
-        resp.check_for_error()
+        resp.check_for_error(client)
     }
 
     /// Called just before the message is sent to the database for processing.
