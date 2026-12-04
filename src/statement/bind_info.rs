@@ -28,7 +28,11 @@
 // Defines the structure representing bind information.
 //-----------------------------------------------------------------------------
 
+use std::sync::Arc;
+
+use crate::ToDbValue;
 use crate::constants;
+use crate::db_object::DbObjectType;
 use crate::db_type::DbType;
 use crate::error::Error;
 use crate::metadata::Metadata;
@@ -43,42 +47,35 @@ pub(crate) struct BindInfo {
 }
 
 impl BindInfo {
-    /// Checks and sets the metadata for the bind. The replace flag simply
-    /// causes the new metadata to be used without checking. If the new
-    /// parameter value is incompatible with the previous metadata set for the
-    /// bind, an error is returned.
+    /// Validates the value and sets its bind metadata. The replace flag allows
+    /// the type to change between executions; rows within a batch must agree
+    /// on type, but the maximum size can be increased.
     pub(crate) fn check_and_set_metadata(
         &mut self,
         replace: bool,
-        desired_type: &'static DbType,
-        desired_max_size: usize,
+        value: &dyn ToDbValue,
         binds_changed: &mut bool,
     ) -> Result<(), Error> {
-        let mut matches: bool = false;
         if let Some(metadata) = self.metadata.as_ref() {
-            if metadata.db_type() == desired_type {
-                matches = metadata.max_size() as usize >= desired_max_size;
-            } else if !replace {
-                return Err(Error::different_types(
-                    metadata.db_type(),
-                    desired_type,
-                ));
+            let ok = if replace {
+                metadata.is_type_compatible_with(value)
+            } else {
+                metadata.check_type_compatibility(value)?;
+                true
+            };
+            if ok {
+                let max_size = metadata.max_size() as usize;
+                if value.max_size() <= max_size {
+                    return Ok(());
+                }
             }
         }
-
-        // set metadata for the bind variable if no match has taken place
-        if !matches {
-            *binds_changed = true;
-            let mut metadata = Metadata::new_scalar(
-                &self.name,
-                desired_type,
-                desired_max_size,
-            );
-            if self.is_return_bind {
-                metadata.set_is_array(true);
-            }
-            self.metadata = Some(metadata);
-        }
+        self.set_metadata(
+            value.db_type(),
+            value.max_size(),
+            value.db_object_type(),
+            binds_changed,
+        );
         Ok(())
     }
 
@@ -92,5 +89,37 @@ impl BindInfo {
     pub(crate) fn is_output_bind(&self) -> bool {
         self.is_return_bind
             || self.bind_direction & constants::TTC_BIND_DIR_OUTPUT != 0
+    }
+
+    /// Sets the metadata to use for the bind. If the metadata has changed,
+    /// the flag is set so that the driver can determine if re-execution of SQL
+    /// is possible or not.
+    pub(crate) fn set_metadata(
+        &mut self,
+        db_type: &'static DbType,
+        max_size: usize,
+        db_object_type: Option<&Arc<DbObjectType>>,
+        binds_changed: &mut bool,
+    ) {
+        let matches = if let Some(metadata) = self.metadata.as_ref() {
+            let current_max_size = metadata.max_size() as usize;
+            metadata.db_type() == db_type
+                && current_max_size == max_size
+                && metadata.db_object_type() == db_object_type
+        } else {
+            false
+        };
+        if !matches {
+            *binds_changed = true;
+            let mut metadata =
+                Metadata::new_scalar(&self.name, db_type, max_size);
+            if self.is_return_bind {
+                metadata.set_is_array(true);
+            }
+            if let Some(db_object_type) = db_object_type {
+                metadata.set_db_object_type(Arc::clone(db_object_type));
+            }
+            self.metadata = Some(metadata);
+        }
     }
 }

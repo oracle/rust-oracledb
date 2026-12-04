@@ -107,8 +107,7 @@ impl BindParameters<'_> {
                     {
                         bind_info.check_and_set_metadata(
                             first_row,
-                            value.db_type(),
-                            value.max_size(),
+                            *value,
                             binds_changed,
                         )?;
                     }
@@ -129,12 +128,12 @@ impl BindParameters<'_> {
                     arrow::validate_column(column)?;
                     let db_type = arrow::column_db_type(column)?;
                     let max_size = arrow::column_max_size(column);
-                    bind_info.check_and_set_metadata(
-                        true,
+                    bind_info.set_metadata(
                         db_type,
                         max_size,
+                        None,
                         binds_changed,
-                    )?;
+                    );
                 }
             }
         }

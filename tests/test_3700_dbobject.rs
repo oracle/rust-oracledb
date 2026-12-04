@@ -347,7 +347,7 @@ fn test_3704(mut conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     let parent_type = conn.get_type("TEST_3704_PARENT")?;
     let attrs = parent_type.attributes();
     let child_type = attrs[0].db_object_type().unwrap();
-    let child_ref = std::sync::Arc::downgrade(&child_type);
+    let child_ref = std::sync::Arc::downgrade(child_type);
     drop(parent_type_guard);
     drop(child_type_guard);
 
@@ -357,8 +357,8 @@ fn test_3704(mut conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 
     assert_eq!(parent_type.attributes()[0].name(), "CHILD");
     assert!(std::sync::Arc::ptr_eq(
-        &attrs[0].db_object_type().unwrap(),
-        &child_type,
+        attrs[0].db_object_type().unwrap(),
+        child_type,
     ));
     assert_eq!(
         attrs[0].db_object_type().unwrap().attributes()[0].name(),
@@ -483,10 +483,9 @@ fn test_3707(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     let address: oracledb::DbObject = person.take("ADDRESS")?;
     assert_eq!(address.get::<&str>("STREET")?, "Main");
     assert_eq!(address.get::<i32>("ZIP")?, 42);
-    let addresses: oracledb::DbCollection = person.take("ADDRESSES")?;
+    let addresses: oracledb::NestedTable = person.take("ADDRESSES")?;
     let mut elements: Vec<Option<oracledb::DbObject>> =
         addresses.try_into()?;
-    //    let mut elements = addresses.to_vec::<Option<oracledb::DbObject>>()?;
     assert_eq!(elements.len(), 2);
     assert_eq!(elements[0].take().unwrap().get::<i32>("ZIP")?, 43);
     assert!(elements[1].is_none());
@@ -520,9 +519,9 @@ fn test_3708(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .get::<Option<i32>>("VALUE")?
             .is_none()
     );
-    let empty_array: oracledb::DbCollection = row.take(2)?;
+    let empty_array: oracledb::Varray = row.take(2)?;
     assert!(TryInto::<Vec<i32>>::try_into(empty_array)?.is_empty());
-    let array: oracledb::DbCollection = row.take(3)?;
+    let array: oracledb::Varray = row.take(3)?;
     let values: Vec<Option<i32>> = array.try_into()?;
     assert_eq!(values, vec![Some(1), None, Some(3)]);
     Ok(())
@@ -552,7 +551,7 @@ fn test_3709(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         let mut row = row?;
         let value: oracledb::DbObject = row.take(0)?;
         assert_eq!(value.get::<i32>("VALUE")?, 7);
-        assert_eq!(value.get::<String>("TEXT")?, "same");
+        assert_eq!(value.get::<&str>("TEXT")?, "same");
         count += 1;
     }
     assert_eq!(count, 9);
@@ -655,10 +654,10 @@ fn test_3711(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     )?;
     let value: oracledb::DbObject = row.take(0)?;
     assert_eq!(value.get::<f64>("N")?, 12.5);
-    assert_eq!(value.get::<String>("S")?, "hello");
-    assert_eq!(value.get::<String>("C")?, "fixed     ");
-    assert_eq!(value.get::<String>("NS")?, "national");
-    assert_eq!(value.get::<String>("NC")?, "fixed     ");
+    assert_eq!(value.get::<&str>("S")?, "hello");
+    assert_eq!(value.get::<&str>("C")?, "fixed     ");
+    assert_eq!(value.get::<&str>("NS")?, "national");
+    assert_eq!(value.get::<&str>("NC")?, "fixed     ");
     assert_eq!(value.get::<Vec<u8>>("R")?, [1, 2, 3]);
     assert_eq!(value.get::<f32>("BF")?, 1.25);
     assert_eq!(value.get::<f64>("BD")?, 2.5);
@@ -694,7 +693,7 @@ fn test_3712(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     let mut row = cursor.next().unwrap()?;
     let obj: oracledb::DbObject = row.take(0)?;
     assert_eq!(obj.get::<i32>("VALUE")?, 7);
-    let array: oracledb::DbCollection = row.take(1)?;
+    let array: oracledb::Varray = row.take(1)?;
     let values: Vec<i32> = array.try_into()?;
     assert_eq!(values, [1, 2]);
     assert!(cursor.next().is_none());
@@ -715,7 +714,7 @@ fn test_3713(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         let expected = "x".repeat(length);
         let mut row = conn.query_row(&sql, &[&expected])?;
         let value: oracledb::DbObject = row.take(0)?;
-        assert_eq!(value.get::<String>("TEXT_VALUE")?, expected);
+        assert_eq!(value.get::<&str>("TEXT_VALUE")?, expected);
         assert_eq!(value.get::<i32>("TRAILING_VALUE")?, 42);
     }
     Ok(())
@@ -750,17 +749,390 @@ fn test_3714(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         let second = "b".repeat(length);
         let third = "c".repeat(length);
         let mut row = conn.query_row(&sql, &[&first, &second, &third])?;
-        let collection: oracledb::DbCollection = row.take(0)?;
+        let collection: oracledb::NestedTable = row.take(0)?;
         let values: Vec<oracledb::DbObject> = collection.try_into()?;
         assert_eq!(values.len(), 2);
-        assert_eq!(values[0].get::<String>("FIRST_VALUE")?, first);
-        assert_eq!(values[0].get::<String>("SECOND_VALUE")?, second);
-        assert_eq!(values[0].get::<String>("THIRD_VALUE")?, third);
+        assert_eq!(values[0].get::<&str>("FIRST_VALUE")?, first);
+        assert_eq!(values[0].get::<&str>("SECOND_VALUE")?, second);
+        assert_eq!(values[0].get::<&str>("THIRD_VALUE")?, third);
         assert_eq!(values[0].get::<i32>("TRAILING_VALUE")?, 42);
-        assert_eq!(values[1].get::<String>("FIRST_VALUE")?, "after");
-        assert_eq!(values[1].get::<String>("SECOND_VALUE")?, "nested");
-        assert_eq!(values[1].get::<String>("THIRD_VALUE")?, "image");
+        assert_eq!(values[1].get::<&str>("FIRST_VALUE")?, "after");
+        assert_eq!(values[1].get::<&str>("SECOND_VALUE")?, "nested");
+        assert_eq!(values[1].get::<&str>("THIRD_VALUE")?, "image");
         assert_eq!(values[1].get::<i32>("TRAILING_VALUE")?, 99);
     }
+    Ok(())
+}
+
+#[rstest]
+/// Sets object attributes and preserves their values when assignment fails.
+fn test_3715(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let _child_guard =
+        common::create_type(&conn, "TEST_3715_CHILD", "object (id number)")?;
+    let _other_guard =
+        common::create_type(&conn, "TEST_3715_OTHER", "object (id number)")?;
+    let _guard = common::create_type(
+        &conn,
+        "TEST_3715_PERSON",
+        "object (name varchar2(100), age number, data raw(20),
+                 child TEST_3715_CHILD)",
+    )?;
+    let typ = conn.get_type("TEST_3715_PERSON")?;
+    assert!(typ.new_nested_table().is_err());
+    let mut object = typ.new_object()?;
+
+    // initial values are null
+    assert!(object.get::<Option<&str>>("NAME")?.is_none());
+    assert!(object.get::<Option<i32>>("AGE")?.is_none());
+    assert!(object.get::<Option<&[u8]>>("DATA")?.is_none());
+
+    // objects keep their own copy of any data that is set
+    object.set("NAME", "Alice")?;
+    object.set("AGE", 25)?;
+    object.set("DATA", vec![1_u8, 2, 3])?;
+    assert_eq!(object.get::<&str>("NAME")?, "Alice");
+    assert_eq!(object.get::<i32>("AGE")?, 25);
+    assert_eq!(object.get::<Vec<u8>>("DATA")?, [1, 2, 3]);
+
+    // invalid assignments leave the existing values unchanged
+    assert!(object.set("AGE", "invalid").is_err());
+    assert!(object.set("NAME", 25).is_err());
+    assert_eq!(
+        object.set("MISSING", 10).unwrap_err().kind(),
+        &oracledb::ErrorKind::InvalidColumnName("MISSING".into())
+    );
+    assert_eq!(object.get::<&str>("NAME")?, "Alice");
+    assert_eq!(object.get::<i32>("AGE")?, 25);
+
+    // storing null values is permitted
+    object.set_null("NAME")?;
+    object.set_null("AGE")?;
+    assert!(object.get::<Option<&str>>("NAME")?.is_none());
+    assert!(object.get::<Option<i32>>("AGE")?.is_none());
+    assert_eq!(
+        object.set_null("MISSING").unwrap_err().kind(),
+        &oracledb::ErrorKind::InvalidColumnName("MISSING".into())
+    );
+
+    // creating and setting a child object works as expected
+    let mut child = conn.get_type("TEST_3715_CHILD")?.new_object()?;
+    child.set("ID", 42)?;
+    object.set("CHILD", child)?;
+    let other = conn.get_type("TEST_3715_OTHER")?.new_object()?;
+    assert!(object.set("CHILD", other).is_err());
+    let child: oracledb::DbObject = object.take("CHILD")?;
+    assert_eq!(child.get::<i32>("ID")?, 42);
+    object.set("CHILD", child)?;
+    object.set_null("CHILD")?;
+    assert!(object.get::<Option<oracledb::DbObject>>("CHILD")?.is_none());
+
+    Ok(())
+}
+
+#[rstest]
+/// Creates collections and validates appended values and VARRAY limits.
+fn test_3716(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let _array_guard =
+        common::create_type(&conn, "TEST_3716_ARRAY", "varray(2) of number")?;
+    let _table_guard = common::create_type(
+        &conn,
+        "TEST_3716_TABLE",
+        "table of varchar2(100)",
+    )?;
+    let typ = conn.get_type("TEST_3716_ARRAY")?;
+    assert!(typ.is_varray());
+    assert!(!typ.is_nested_table());
+    assert!(!typ.is_associative_array());
+    assert!(typ.new_object().is_err());
+    assert!(typ.new_nested_table().is_err());
+    assert!(typ.new_associative_array().is_err());
+    let empty: Vec<i32> = typ.new_varray()?.try_into()?;
+    assert!(empty.is_empty());
+    let mut collection = typ.new_varray()?;
+    collection.push(42)?;
+    assert!(collection.push("invalid").is_err());
+    collection.push_null()?;
+    assert!(collection.push(99).is_err());
+    assert!(collection.push_null().is_err());
+    let mut row = conn
+        .query_row("select :1, :2 from dual", &[&collection, &collection])?;
+    assert!(row.take::<oracledb::NestedTable>(0).is_err());
+    let fetched: oracledb::Varray = row.take(1)?;
+    assert_eq!(fetched.get::<i32>(0)?, 42);
+    assert!(fetched.get::<Option<i32>>(1)?.is_none());
+    let values: Vec<Option<i32>> = collection.try_into()?;
+    assert_eq!(values, [Some(42), None]);
+
+    let mut collection =
+        conn.get_type("TEST_3716_TABLE")?.new_nested_table()?;
+    assert!(collection.db_object_type().is_nested_table());
+    assert!(collection.db_object_type().new_varray().is_err());
+    collection.push("first")?;
+    collection.push_null();
+    collection.push("last")?;
+    let mut row = conn.query_row("select :1 from dual", &[&collection])?;
+    assert!(row.take::<oracledb::Varray>(0).is_err());
+    let values: Vec<Option<String>> = collection.try_into()?;
+    assert_eq!(values, [Some("first".into()), None, Some("last".into())]);
+    Ok(())
+}
+
+#[rstest]
+/// Binds objects and collections alongside scalars and rebinds fetched values.
+fn test_3717(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let _object_guard = common::create_type(
+        &conn,
+        "TEST_3717_OBJECT",
+        r#"
+        object (
+            id number,
+            text_value varchar2(1000),
+            national_value nvarchar2(100)
+        )
+        "#,
+    )?;
+    let _collection_guard = common::create_type(
+        &conn,
+        "TEST_3717_LIST",
+        "table of TEST_3717_OBJECT",
+    )?;
+    let object_type = conn.get_type("TEST_3717_OBJECT")?;
+    let collection_type = conn.get_type("TEST_3717_LIST")?;
+    let sql = "select :1, :2, :3 from dual";
+    // Reuse the same SQL with different values and image lengths.
+    for length in [10, 300] {
+        let text = "x".repeat(length);
+        let mut object = object_type.new_object()?;
+        object.set("ID", 42)?;
+        object.set("TEXT_VALUE", text.as_str())?;
+        object.set("NATIONAL_VALUE", "A😀")?;
+        let mut child = object_type.new_object()?;
+        child.set("ID", 7)?;
+        child.set("TEXT_VALUE", text.as_str())?;
+        let mut list = collection_type.new_nested_table()?;
+        list.push(child)?;
+        list.push_null();
+        let mut row = conn.query_row(sql, &[&object, &list, &99])?;
+        assert_eq!(row.get::<i32>(2)?, 99);
+        let fetched_object: oracledb::DbObject = row.take(0)?;
+        assert_eq!(fetched_object.get::<i32>("ID")?, 42);
+        assert_eq!(fetched_object.get::<&str>("TEXT_VALUE")?, text);
+        assert_eq!(fetched_object.get::<&str>("NATIONAL_VALUE")?, "A😀");
+        let fetched_list: oracledb::NestedTable = row.take(1)?;
+        let mut rebound =
+            conn.query_row(sql, &[&fetched_object, &fetched_list, &100])?;
+        assert_eq!(rebound.get::<i32>(2)?, 100);
+        let rebound_object: oracledb::DbObject = rebound.take(0)?;
+        assert_eq!(rebound_object.get::<&str>("TEXT_VALUE")?, text);
+        let rebound_list: oracledb::NestedTable = rebound.take(1)?;
+        let values: Vec<Option<oracledb::DbObject>> =
+            rebound_list.try_into()?;
+        assert_eq!(values.len(), 2);
+        assert_eq!(values[0].as_ref().unwrap().get::<i32>("ID")?, 7);
+        assert_eq!(
+            values[0].as_ref().unwrap().get::<&str>("TEXT_VALUE")?,
+            text
+        );
+        assert!(values[1].is_none());
+    }
+    Ok(())
+}
+
+#[rstest]
+/// Sets and rebinds positional and associative collections, including nested
+/// arrays.
+fn test_3718(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let _array_guard =
+        common::create_type(&conn, "TEST_3718_ARRAY", "varray(2) of number")?;
+    let _table_guard =
+        common::create_type(&conn, "TEST_3718_TABLE", "table of number")?;
+    macro_rules! check_positional_collection {
+        ($name:literal, $constructor:ident) => {{
+            let mut collection = conn.get_type($name)?.$constructor()?;
+            let sql = format!("select cast(:1 as {}) from dual", $name);
+            collection.push(10)?;
+            collection.push(20)?;
+            for value in [99, 100] {
+                collection.set(0, value)?;
+                collection.set_null(1)?;
+                assert!(collection.set(0, "invalid").is_err());
+                assert!(collection.set_null(2).is_err());
+                assert_eq!(collection.get::<i32>(0)?, value);
+                assert!(collection.get::<Option<i32>>(1)?.is_none());
+                let mut row = conn.query_row(&sql, &[&collection])?;
+                collection = row.take(0)?;
+            }
+            let values: Vec<Option<i32>> = collection.try_into()?;
+            assert_eq!(values, [Some(100), None]);
+        }};
+    }
+    check_positional_collection!("TEST_3718_ARRAY", new_varray);
+    check_positional_collection!("TEST_3718_TABLE", new_nested_table);
+
+    let _guard = common::create_package(
+        &conn,
+        "TEST_3718_PACKAGE",
+        "type number_list is table of number index by binary_integer;
+         type record_type is record (
+             items number_list,
+             trailing_value number
+         );",
+    )?;
+
+    // Copy using the database's keys so the round trip verifies their
+    // interpretation.
+    let sql = "declare
+                   vals TEST_3718_PACKAGE.NUMBER_LIST := :1;
+                   copied TEST_3718_PACKAGE.NUMBER_LIST;
+                   idx binary_integer := vals.first;
+               begin
+                   while idx is not null loop
+                       copied(idx) := vals(idx);
+                       idx := vals.next(idx);
+                   end loop;
+                   :1 := copied;
+               end;";
+    let mut collection = conn
+        .get_type("TEST_3718_PACKAGE.NUMBER_LIST")?
+        .new_associative_array()?;
+    assert!(collection.db_object_type().is_associative_array());
+    assert!(collection.db_object_type().new_nested_table().is_err());
+    let mut result = conn.execute(sql, &[&collection])?;
+    collection = result.out_bind_data().take(0)?;
+    assert_eq!(collection.indices(), [].as_slice());
+    collection.insert(0, 10)?;
+    collection.insert_null(1)?;
+    collection.insert(20, 30)?;
+    collection.insert(i32::MIN, 40)?;
+    collection.insert(-5, 50)?;
+    collection.insert_null(-5)?;
+    assert!(collection.get::<Option<i32>>(-5)?.is_none());
+    collection.insert(21, 60)?;
+    collection.insert(i32::MAX, 70)?;
+    assert!(collection.insert(7, "invalid").is_err());
+    collection.insert(7, 80)?;
+    assert_eq!(collection.get::<i32>(7)?, 80);
+    collection.remove(7)?;
+    assert!(collection.get::<i32>(7).is_err());
+    assert!(collection.remove(7).is_err());
+    for value in [99, 100] {
+        collection.insert(20, value)?;
+        let mut result = conn.execute(sql, &[&collection])?;
+        collection = result.out_bind_data().take(0)?;
+        assert_eq!(
+            collection.indices(),
+            [i32::MIN, -5, 0, 1, 20, 21, i32::MAX].as_slice()
+        );
+    }
+
+    let mut object =
+        conn.get_type("TEST_3718_PACKAGE.RECORD_TYPE")?.new_object()?;
+    object.set("ITEMS", collection)?;
+    object.set("TRAILING_VALUE", 42)?;
+    let mut result = conn.execute(
+        "declare obj TEST_3718_PACKAGE.RECORD_TYPE := :1;
+         begin
+             obj.items(20) := obj.items(20) + 1;
+             :1 := obj;
+         end;",
+        &[&object],
+    )?;
+    let mut object: oracledb::DbObject = result.out_bind_data().take(0)?;
+    assert_eq!(object.get::<i32>("TRAILING_VALUE")?, 42);
+    let collection: oracledb::AssociativeArray = object.take("ITEMS")?;
+    assert_eq!(
+        collection.indices(),
+        [i32::MIN, -5, 0, 1, 20, 21, i32::MAX].as_slice()
+    );
+    let values: Vec<Option<i32>> = collection.try_into()?;
+    assert_eq!(
+        values,
+        [Some(40), None, Some(10), None, Some(101), Some(60), Some(70)]
+    );
+    Ok(())
+}
+
+#[rstest]
+/// Binds nested tables with NULL objects and checks their PL/SQL round trip.
+fn test_3719(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let _object_guard =
+        common::create_type(&conn, "TEST_3719_OBJECT", "object (id number)")?;
+    let _table_guard = common::create_type(
+        &conn,
+        "TEST_3719_LIST",
+        "table of TEST_3719_OBJECT",
+    )?;
+    let object_type = conn.get_type("TEST_3719_OBJECT")?;
+    let table_type = conn.get_type("TEST_3719_LIST")?;
+    for values in [&[Some(1)][..], &[None], &[Some(1), None, Some(2)]] {
+        let mut collection = table_type.new_nested_table()?;
+        for value in values {
+            if let Some(value) = value {
+                let mut object = object_type.new_object()?;
+                object.set("ID", *value)?;
+                collection.push(object)?;
+            } else {
+                collection.push_null();
+            }
+        }
+        let mut result = conn.execute_named(
+            "declare
+                 l_collection TEST_3719_LIST := :collection;
+                 l_null_count pls_integer := 0;
+             begin
+                 for i in 1 .. l_collection.count loop
+                     if l_collection(i) is null then
+                         l_null_count := l_null_count + 1;
+                     end if;
+                 end loop;
+                 :null_count := l_null_count;
+                 :collection := l_collection;
+             end;",
+            &[("collection", &collection), ("null_count", &0)],
+        )?;
+        let mut out = result.out_bind_data();
+        assert_eq!(
+            out.get::<usize>("null_count")?,
+            values.iter().filter(|value| value.is_none()).count()
+        );
+        let returned: oracledb::NestedTable = out.take("collection")?;
+        let objects: Vec<Option<oracledb::DbObject>> = returned.try_into()?;
+        assert_eq!(objects.len(), values.len());
+        for (object, value) in objects.iter().zip(values) {
+            match value {
+                Some(value) => {
+                    assert_eq!(
+                        object.as_ref().unwrap().get::<i32>("ID")?,
+                        *value
+                    );
+                }
+                None => assert!(object.is_none()),
+            }
+        }
+    }
+    Ok(())
+}
+
+#[rstest]
+/// Binds and fetches string collections using their element character sets.
+#[case("VARCHAR2")]
+#[case("NVARCHAR2")]
+fn test_3720(
+    conn: oracledb::Connection,
+    #[case] scalar_type_name: &str,
+) -> Result<(), oracledb::Error> {
+    let type_name = format!("TEST_3720_{scalar_type_name}");
+    let _guard = common::create_type(
+        &conn,
+        &type_name,
+        &format!("table of {scalar_type_name}(100)"),
+    )?;
+    let mut collection = conn.get_type(&type_name)?.new_nested_table()?;
+    let value = "A😀";
+    collection.push(value)?;
+    let mut row = conn.query_row("select :1 from dual", &[&collection])?;
+    let fetched: oracledb::NestedTable = row.take(0)?;
+    let values: Vec<String> = fetched.try_into()?;
+    assert_eq!(values, [value]);
     Ok(())
 }

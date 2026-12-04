@@ -29,10 +29,16 @@
 //-----------------------------------------------------------------------------
 
 use std::fmt;
+use std::sync::Arc;
 use std::sync::OnceLock;
 
+use super::{AssociativeArray, DbObject, NestedTable, Varray};
 use crate::error::Error;
 use crate::metadata::Metadata;
+
+const TTC_OBJ_ASSOCIATIVE_ARRAY: u8 = 1;
+const TTC_OBJ_NESTED_TABLE: u8 = 2;
+const TTC_OBJ_VARRAY: u8 = 3;
 
 /// Identifies a database object type by its qualified name.
 #[derive(Clone, Debug)]
@@ -90,7 +96,8 @@ pub struct DbObjectType {
 
 /// Metadata populated once discovery has decoded a type.
 pub(super) struct DbObjectTypeBody {
-    pub(super) attrs: Vec<Metadata>,
+    pub(super) max_elements: u32,
+    pub(super) attrs: Arc<Vec<Metadata>>,
     pub(super) element: Option<Metadata>,
     pub(super) oid: Vec<u8>,
     pub(super) version: u16,
@@ -115,14 +122,14 @@ impl DbObjectType {
         self.body.get().is_some()
     }
 
-    /// Returns the collection kind supplied by the type descriptor.
-    pub(super) fn collection_type(&self) -> Option<u8> {
-        self.body().collection_type
-    }
-
     /// Returns the quoted name used to discover this type.
     pub(super) fn lookup_name(&self) -> String {
         self.identity.lookup_name()
+    }
+
+    /// Returns the maximum number of elements declared for a VARRAY.
+    pub(super) fn max_elements(&self) -> u32 {
+        self.body().max_elements
     }
 
     /// Creates an identity whose body will be populated during discovery.
@@ -141,6 +148,11 @@ impl DbObjectType {
         body: DbObjectTypeBody,
     ) -> Result<(), Error> {
         self.body.set(body).map_err(|_| Error::unexpected_result())
+    }
+
+    /// Returns shared attribute metadata for object rows.
+    pub(super) fn shared_attributes(&self) -> &Arc<Vec<Metadata>> {
+        &self.body().attrs
     }
 
     /// Returns the type version used in metadata descriptors.
@@ -163,14 +175,72 @@ impl DbObjectType {
         self.identity.fqn()
     }
 
+    /// Returns whether this type is a PL/SQL index-by table.
+    pub fn is_associative_array(&self) -> bool {
+        self.body().collection_type == Some(TTC_OBJ_ASSOCIATIVE_ARRAY)
+    }
+
     /// Reports whether the resolved type is a collection.
     pub fn is_collection(&self) -> bool {
         self.body().element.is_some()
     }
 
+    /// Reports whether this type is a nested table.
+    pub fn is_nested_table(&self) -> bool {
+        self.body().collection_type == Some(TTC_OBJ_NESTED_TABLE)
+    }
+
+    /// Reports whether this type is an object or record.
+    pub fn is_object(&self) -> bool {
+        !self.is_collection()
+    }
+
+    /// Returns whether this type is a VARRAY.
+    pub fn is_varray(&self) -> bool {
+        self.body().collection_type == Some(TTC_OBJ_VARRAY)
+    }
+
     /// Returns the database type name.
     pub fn name(&self) -> &str {
         &self.identity.name
+    }
+
+    /// Creates an empty associative array of this type.
+    pub fn new_associative_array(
+        self: &Arc<Self>,
+    ) -> Result<AssociativeArray, Error> {
+        if self.is_associative_array() {
+            Ok(AssociativeArray::new_empty(self))
+        } else {
+            Err(Error::unsupported_conversion(&self.fqn(), "AssociativeArray"))
+        }
+    }
+
+    /// Creates an empty nested table of this type.
+    pub fn new_nested_table(self: &Arc<Self>) -> Result<NestedTable, Error> {
+        if self.is_nested_table() {
+            Ok(NestedTable::new_empty(self))
+        } else {
+            Err(Error::unsupported_conversion(&self.fqn(), "NestedTable"))
+        }
+    }
+
+    /// Creates a new object with NULL attributes.
+    pub fn new_object(self: &Arc<Self>) -> Result<DbObject, Error> {
+        if self.is_collection() {
+            Err(Error::unsupported_conversion("collection", "object"))
+        } else {
+            Ok(DbObject::new_empty(self))
+        }
+    }
+
+    /// Creates an empty VARRAY of this type.
+    pub fn new_varray(self: &Arc<Self>) -> Result<Varray, Error> {
+        if self.is_varray() {
+            Ok(Varray::new_empty(self))
+        } else {
+            Err(Error::unsupported_conversion(&self.fqn(), "Varray"))
+        }
     }
 
     /// Returns the owning package name, when applicable.

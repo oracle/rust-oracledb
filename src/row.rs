@@ -31,7 +31,6 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::client::Client;
 use crate::client::ClientRef;
 use crate::column_index::ColumnIndex;
 use crate::db_value::{DbValue, FromDbValue, PendingDbValue};
@@ -85,13 +84,12 @@ impl DbRow {
     pub(crate) fn finalize_column(
         &mut self,
         index: usize,
-        client: &Client,
         client_ref: &ClientRef,
         value: PendingDbValue,
         metadata: &Metadata,
     ) -> Result<(), Error> {
         self.column_values[index] =
-            Some(value.try_into_db_value(client, client_ref, metadata)?);
+            Some(value.try_into_db_value(client_ref, metadata)?);
         Ok(())
     }
 
@@ -102,9 +100,48 @@ impl DbRow {
             .ok_or_else(|| Error::invalid_column_index(index))
     }
 
+    /// Inserts a value at a position, shifting subsequent values.
+    pub(crate) fn insert(&mut self, index: usize, value: Option<DbValue>) {
+        self.column_values.insert(index, value);
+    }
+
+    /// Iterates over the stored values in column order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Option<DbValue>> {
+        self.column_values.iter()
+    }
+
+    /// Returns the number of values in the row.
+    pub(crate) fn len(&self) -> usize {
+        self.column_values.len()
+    }
+
     /// Creates a new database value row from a set of column values
     pub(crate) fn new(column_values: Vec<Option<DbValue>>) -> Self {
         Self { column_values }
+    }
+
+    /// Appends a value, or NULL, to the end of the row.
+    pub(crate) fn push(&mut self, value: Option<DbValue>) {
+        self.column_values.push(value);
+    }
+
+    /// Removes the value at an existing position.
+    pub(crate) fn remove(&mut self, index: usize) {
+        self.column_values.remove(index);
+    }
+
+    /// Sets the value at the given index.
+    pub(crate) fn set(
+        &mut self,
+        index: usize,
+        value: Option<DbValue>,
+    ) -> Result<(), Error> {
+        let column_value = self
+            .column_values
+            .get_mut(index)
+            .ok_or_else(|| Error::invalid_column_index(index))?;
+        *column_value = value;
+        Ok(())
     }
 
     /// Tranforms all the elements in the row into the requested type using
@@ -198,6 +235,20 @@ impl Row {
             column_info: Arc::new(vec![]),
             column_values: DbRow::new(vec![]),
         }
+    }
+
+    /// Sets the value at the given index.
+    pub(crate) fn set(
+        &mut self,
+        index: usize,
+        value: Option<DbValue>,
+    ) -> Result<(), Error> {
+        self.column_values.set(index, value)
+    }
+
+    /// Returns the stored values in column order.
+    pub(crate) fn values(&self) -> &DbRow {
+        &self.column_values
     }
 
     /// Returns column information for the row.

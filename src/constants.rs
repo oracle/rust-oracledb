@@ -372,6 +372,13 @@ pub const DURATION_OFFSET: u8 = 60;
 // OracleNumber constants
 pub const ORA_NUM_MAX_DIGITS: usize = 40;
 
+// database object flags and extent OID
+pub const TTC_OBJ_NON_NULL_OID: u8 = 0x02;
+pub const TTC_OBJ_HAS_EXTENT_OID: u8 = 0x08;
+pub const TTC_OBJ_TOP_LEVEL: u32 = 0x01;
+pub const TTC_EXTENT_OID: [u8; 16] =
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1];
+
 // other constants
 pub const TTC_CHUNK_SIZE: usize = 32767;
 pub const TTC_MAX_SHORT_LENGTH: u8 = 252;

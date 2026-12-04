@@ -48,7 +48,6 @@ pub enum ErrorKind {
     ColumnTruncated(usize, usize),
     DbError(DbError),
     DeadConnection,
-    DifferentTypes(&'static DbType, &'static DbType),
     EndUserSecurityContextRequiresTcps,
     IfileCycleDetected(String, String),
     IntegerTooLarge(usize, usize),
@@ -227,14 +226,6 @@ impl fmt::Display for Error {
             }
             ErrorKind::DeadConnection => {
                 fmt.write_str("the database or network closed the connection")?
-            }
-            ErrorKind::DifferentTypes(initial_db_type, subsequent_db_type) => {
-                write!(
-                    fmt,
-                    "database type {} found when all earlier bind data was of \
-                     database type {}",
-                    subsequent_db_type, initial_db_type
-                )?
             }
             ErrorKind::EndUserSecurityContextRequiresTcps => fmt.write_str(
                 "end_user_security_context requires use of the tcps protocol",
@@ -550,16 +541,6 @@ impl Error {
 
     pub(crate) fn dead_connection() -> Error {
         Error::new(ErrorKind::DeadConnection, None)
-    }
-
-    pub(crate) fn different_types(
-        initial_db_type: &'static DbType,
-        subsequent_db_type: &'static DbType,
-    ) -> Error {
-        Error::new(
-            ErrorKind::DifferentTypes(initial_db_type, subsequent_db_type),
-            None,
-        )
     }
 
     /// Creates an error for attempting Deep Data Security over a non-TCPS

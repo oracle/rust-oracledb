@@ -179,6 +179,7 @@ struct DbObjectTypeLookup {
 }
 
 struct DbObjectParsedTds {
+    max_elements: u32,
     attrs: Vec<DbObjectParsedTdsAttr>,
     element: Option<DbObjectParsedTdsAttr>,
     collection_type: Option<u8>,
@@ -349,6 +350,7 @@ fn lookup_row_type_attrs(
                 name: type_name,
             };
             let mut metadata = Metadata::new_object_field(
+                client,
                 attr_name,
                 crate::DB_TYPE_OBJECT,
                 0,
@@ -365,7 +367,7 @@ fn lookup_row_type_attrs(
                 type_name.replace_range(start_pos..=end_pos, "");
             }
             metadata_from_name(
-                attr_name, &type_name, max_size, precision, scale,
+                client, attr_name, &type_name, max_size, precision, scale,
             )?
         };
         attrs.push(metadata);
@@ -437,7 +439,7 @@ fn lookup_type(
                 cursor_statement,
                 Response::new(),
             )?;
-            read_object_attrs(rows)?
+            read_object_attrs(client, rows)?
         };
         Ok(DbObjectTypeLookup {
             attrs,
@@ -476,6 +478,7 @@ fn merge_attribute_metadata(
 
 /// Creates scalar metadata from dictionary names, preserving numeric aliases.
 fn metadata_from_name(
+    client: &Client,
     name: String,
     type_name: &str,
     max_size: u32,
@@ -495,7 +498,9 @@ fn metadata_from_name(
         }
         _ => (db_type_from_name(type_name)?, precision, scale),
     };
-    Ok(Metadata::new_object_field(name, db_type, max_size, precision, scale))
+    Ok(Metadata::new_object_field(
+        client, name, db_type, max_size, precision, scale,
+    ))
 }
 
 /// Parses collection and scalar field details from a TDS value.
@@ -518,12 +523,13 @@ fn parse_tds(
         num_attrs == 1 && input.read_u8()? == TTC_OBJ_TDS_TYPE_COLLECTION;
     if is_collection {
         let element_pos = input.read_u32be()? as usize;
-        let _max_num_elements = input.read_u32be()?;
+        let max_elements = input.read_u32be()?;
         let collection_type = input.read_u8()?;
         input.set_pos(element_pos);
         let element = parse_tds_attr(&mut input)?
             .ok_or_else(Error::unexpected_result)?;
         Ok(DbObjectParsedTds {
+            max_elements,
             attrs: Vec::new(),
             element: Some(element),
             collection_type: Some(collection_type),
@@ -537,7 +543,12 @@ fn parse_tds(
                     .ok_or_else(Error::unexpected_result)?,
             );
         }
-        Ok(DbObjectParsedTds { attrs, element: None, collection_type: None })
+        Ok(DbObjectParsedTds {
+            attrs,
+            element: None,
+            collection_type: None,
+            max_elements: 0,
+        })
     }
 }
 
@@ -635,7 +646,10 @@ fn parse_tds_attr(
 }
 
 /// Reads the attribute rows returned by `DBMS_PICKLER.GET_TYPE_SHAPE`.
-fn read_object_attrs(rows: Vec<Row>) -> Result<Vec<Metadata>, Error> {
+fn read_object_attrs(
+    client: &Client,
+    rows: Vec<Row>,
+) -> Result<Vec<Metadata>, Error> {
     let mut attrs = Vec::new();
     for row in rows {
         let name: Option<String> = row.get(1)?;
@@ -650,6 +664,7 @@ fn read_object_attrs(rows: Vec<Row>) -> Result<Vec<Metadata>, Error> {
                 name: row.get(3)?,
             };
             let mut metadata = Metadata::new_object_field(
+                client,
                 name,
                 crate::DB_TYPE_OBJECT,
                 0,
@@ -660,7 +675,7 @@ fn read_object_attrs(rows: Vec<Row>) -> Result<Vec<Metadata>, Error> {
             metadata
         } else {
             let type_name: String = row.get(3)?;
-            metadata_from_name(name, &type_name, 0, 0, 0)?
+            metadata_from_name(client, name, &type_name, 0, 0, 0)?
         };
         attrs.push(metadata);
     }
@@ -738,6 +753,8 @@ impl DbObjectTypeCache {
         }
         let collection_type =
             parsed.as_ref().and_then(|parsed| parsed.collection_type);
+        let max_elements =
+            parsed.as_ref().map_or(0, |parsed| parsed.max_elements);
         let element = if let Some(mut field) =
             parsed.and_then(|parsed| parsed.element)
         {
@@ -758,6 +775,7 @@ impl DbObjectTypeCache {
                 None
             };
             let mut metadata = Metadata::new_object_field(
+                client,
                 String::new(),
                 field.db_type,
                 field.max_size,
@@ -773,7 +791,8 @@ impl DbObjectTypeCache {
         };
 
         typ.set_body(DbObjectTypeBody {
-            attrs,
+            max_elements,
+            attrs: Arc::new(attrs),
             element,
             oid: lookup.oid,
             version: lookup.version,

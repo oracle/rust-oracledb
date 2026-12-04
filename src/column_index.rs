@@ -34,6 +34,7 @@ use crate::metadata::Metadata;
 
 /// Trait for types which can be used to index columns in a [Row](crate::Row)
 pub trait ColumnIndex {
+    /// Resolves into the position in the given set of column metadata.
     fn resolve(&self, column_info: &[Metadata]) -> Result<usize, Error>;
 }
 

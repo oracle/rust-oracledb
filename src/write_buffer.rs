@@ -37,6 +37,29 @@ pub struct WriteBuffer {
 }
 
 impl WriteBuffer {
+    /// Writes the type identity and image of a transient database object.
+    pub(crate) fn write_dbobject(
+        &mut self,
+        typ: &crate::DbObjectType,
+        image: &[u8],
+    ) {
+        let mut toid = Vec::with_capacity(36);
+        toid.extend_from_slice(&[
+            0,
+            34,
+            constants::TTC_OBJ_NON_NULL_OID,
+            constants::TTC_OBJ_HAS_EXTENT_OID,
+        ]);
+        toid.extend_from_slice(typ.oid());
+        toid.extend_from_slice(&constants::TTC_EXTENT_OID);
+        self.write_bytes_with_double_length(Some(&toid));
+        self.write_ub4(0); // instance OID
+        self.write_ub4(0); // snapshot
+        self.write_ub4(0); // version
+        self.write_ub4(image.len().try_into().unwrap());
+        self.write_ub4(constants::TTC_OBJ_TOP_LEVEL);
+        self.write_bytes_with_length(image);
+    }
     /// Clears the buffer of all content.
     pub fn clear(&mut self) {
         self.buf.clear();

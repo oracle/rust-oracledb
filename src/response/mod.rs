@@ -332,11 +332,7 @@ impl Response {
     ) -> Result<(), Error> {
         self.resolve_db_object_types(client, client_ref, statement)
             .and_then(|_| {
-                self.finalize_rows(
-                    client,
-                    client_ref,
-                    statement.out_metadata(),
-                )
+                self.finalize_rows(client_ref, statement.out_metadata())
             })
             .inspect_err(|_| self.cleanup_pending_values(client))
     }
@@ -344,7 +340,6 @@ impl Response {
     /// Finalizes pending objects, LOBs and cursors after type discovery.
     fn finalize_rows(
         &mut self,
-        client: &Client,
         client_ref: &ClientRef,
         metadata: &[Metadata],
     ) -> Result<(), Error> {
@@ -363,7 +358,6 @@ impl Response {
                     if let Some(data) = values.next().unwrap() {
                         row.finalize_column(
                             *column_num,
-                            client,
                             client_ref,
                             data,
                             &metadata[*column_num],

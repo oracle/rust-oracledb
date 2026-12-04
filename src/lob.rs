@@ -236,6 +236,11 @@ impl Lob {
         })
     }
 
+    /// Returns the locator for encoding an object attribute.
+    pub(crate) fn locator(&self) -> &[u8] {
+        &self.locator
+    }
+
     /// Creates a LOB from its internal data.
     pub(crate) fn new(client_ref: ClientRef, data: PendingLobData) -> Self {
         Self {

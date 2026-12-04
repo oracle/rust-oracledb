@@ -28,7 +28,10 @@
     ``Config::set_password()`` and ``Config::set_new_password()`` in favor of
     [Config::set_credentials()](crate::Config::set_credentials()) and
     [Config::set_new_credentials()](crate::Config::set_new_credentials()).
-1.  [DbObject](crate::DbObject), [DbCollection](crate::DbCollection) and
+1.  Split ``DbCollection`` into [AssociativeArray](crate::AssociativeArray),
+    [Varray](crate::Varray) and [NestedTable](crate::NestedTable), with signed
+    keys for associative arrays and unsigned positions for other collections.
+1.  [DbObject](crate::DbObject), the collection types and
     [Metadata](crate::Metadata) now use method ``db_object_type()``
     instead of ``object_type()`` as before for consistency. The return type is
     now always a reference and the method on the ``Metadata`` struct no longer

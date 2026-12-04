@@ -29,12 +29,18 @@
 //-----------------------------------------------------------------------------
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::client::Client;
 use crate::client::ClientRef;
 use crate::constants;
 use crate::cursor::Cursor;
-use crate::db_object::{DbCollection, DbObject, PendingDbObject};
+use crate::db_object::AssociativeArray;
+use crate::db_object::DbObject;
+use crate::db_object::DbObjectType;
+use crate::db_object::NestedTable;
+use crate::db_object::PendingDbObject;
+use crate::db_object::Varray;
 use crate::db_type::DbType;
 use crate::error::Error;
 use crate::json::JsonValue;
@@ -59,20 +65,22 @@ use crate::write_buffer::WriteBuffer;
 
 pub enum DbValue {
     Array(DbRow),
+    AssociativeArray(AssociativeArray),
     BinaryDouble(f64),
     BinaryFloat(f32),
     Boolean(bool),
     Bytes(Vec<u8>),
     Cursor(Box<Cursor>),
-    DbCollection(DbCollection),
     DbObject(DbObject),
     IntervalDS(OracleIntervalDS),
     IntervalYM(OracleIntervalYM),
     Json(JsonValue),
+    NestedTable(NestedTable),
     Number(OracleNumber),
     Rowid(Rowid),
     String(String),
     Timestamp(OracleTimestamp),
+    Varray(Varray),
     Vector(Vector),
     Lob(Lob),
 }
@@ -100,18 +108,13 @@ impl PendingDbValue {
     /// Converts pending data into a public value with a client reference.
     pub(crate) fn try_into_db_value(
         self,
-        client: &Client,
         client_ref: &ClientRef,
         metadata: &Metadata,
     ) -> Result<DbValue, Error> {
         match self {
             Self::DbObject(pending_obj) => {
                 if let Some(db_object_type) = metadata.db_object_type() {
-                    pending_obj.try_into_db_value(
-                        db_object_type,
-                        client,
-                        client_ref,
-                    )
+                    pending_obj.try_into_db_value(db_object_type, client_ref)
                 } else {
                     Err(Error::unsupported_db_type(metadata.db_type()))
                 }
@@ -325,20 +328,22 @@ impl DbValue {
     pub(crate) fn type_name(&self) -> &str {
         match self {
             Self::Array(_) => "array",
+            Self::AssociativeArray(_) => "PL/SQL associative array",
             Self::BinaryDouble(_) => "binary_double",
             Self::BinaryFloat(_) => "binary_float",
             Self::Boolean(_) => "boolean",
             Self::Bytes(_) => "raw",
             Self::Cursor(_) => "cursor",
-            Self::DbCollection(_) => "database collection",
             Self::DbObject(_) => "database object",
             Self::IntervalDS(_) => "interval day to second",
             Self::IntervalYM(_) => "interval year to month",
             Self::Json(_) => "json",
+            Self::NestedTable(_) => "nested table",
             Self::Number(_) => "number",
             Self::Rowid(_) => "rowid",
             Self::String(_) => "string",
             Self::Timestamp(_) => "timestamp",
+            Self::Varray(_) => "varray",
             Self::Vector(_) => "vector",
             Self::Lob(_) => "lob",
         }
@@ -349,6 +354,9 @@ impl fmt::Debug for DbValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Array(v) => f.debug_tuple("Array").field(v).finish(),
+            Self::AssociativeArray(v) => {
+                f.debug_tuple("AssociativeArray").field(v).finish()
+            }
             Self::BinaryDouble(v) => {
                 f.debug_tuple("BinaryDouble").field(v).finish()
             }
@@ -358,9 +366,6 @@ impl fmt::Debug for DbValue {
             Self::Boolean(v) => f.debug_tuple("Boolean").field(v).finish(),
             Self::Bytes(v) => crate::utils::bytes_debug_fmt(f, "Bytes", v),
             Self::Cursor(v) => write!(f, "{:#?}", v),
-            Self::DbCollection(v) => {
-                f.debug_tuple("DbCollection").field(v).finish()
-            }
             Self::DbObject(v) => f.debug_tuple("DbObject").field(v).finish(),
             Self::IntervalDS(v) => {
                 f.debug_tuple("IntervalDS").field(&v.to_string()).finish()
@@ -369,6 +374,9 @@ impl fmt::Debug for DbValue {
                 f.debug_tuple("IntervalYM").field(&v.to_string()).finish()
             }
             Self::Json(v) => f.debug_tuple("Json").field(v).finish(),
+            Self::NestedTable(v) => {
+                f.debug_tuple("NestedTable").field(v).finish()
+            }
             Self::Number(v) => f.debug_tuple("Number").field(v).finish(),
             Self::Rowid(v) => {
                 f.debug_tuple("Rowid").field(&v.to_string()).finish()
@@ -377,6 +385,7 @@ impl fmt::Debug for DbValue {
             Self::Timestamp(v) => {
                 f.debug_tuple("Timestamp").field(&v.to_string()).finish()
             }
+            Self::Varray(v) => f.debug_tuple("Varray").field(v).finish(),
             Self::Vector(_) => write!(f, "vector"),
             Self::Lob(_) => write!(f, "lob"),
         }
@@ -621,7 +630,21 @@ where
 /// Trait which transforms values used by applications into the format required
 /// by the database.
 pub trait ToDbValue: ToBuf + Send + Sync {
+    /// Returns the database object type to use for binding the value, or None
+    /// if no database object type should be used.
+    fn db_object_type(&self) -> Option<&Arc<DbObjectType>> {
+        None
+    }
+
+    /// Returns the database type to use for binding the value.
     fn db_type(&self) -> &'static DbType;
+
+    /// Converts the value into a DbValue used for storage in database objects.
+    fn into_db_value(self) -> Option<DbValue>
+    where
+        Self: Sized;
+
+    /// Returns the max size to use when binding the value.
     fn max_size(&self) -> usize {
         0
     }
@@ -630,6 +653,10 @@ pub trait ToDbValue: ToBuf + Send + Sync {
 impl ToDbValue for String {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_VARCHAR
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::String(self))
     }
 
     fn max_size(&self) -> usize {
@@ -642,6 +669,10 @@ impl ToDbValue for &str {
         crate::DB_TYPE_VARCHAR
     }
 
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::String(self.into()))
+    }
+
     fn max_size(&self) -> usize {
         self.len()
     }
@@ -650,6 +681,10 @@ impl ToDbValue for &str {
 impl ToDbValue for Vec<u8> {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_RAW
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Bytes(self))
     }
 
     fn max_size(&self) -> usize {
@@ -662,6 +697,10 @@ impl ToDbValue for &[u8] {
         crate::DB_TYPE_RAW
     }
 
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Bytes(self.into()))
+    }
+
     fn max_size(&self) -> usize {
         self.len()
     }
@@ -671,17 +710,29 @@ impl ToDbValue for bool {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_BOOLEAN
     }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Boolean(self))
+    }
 }
 
 impl ToDbValue for f32 {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_BINARY_FLOAT
     }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::BinaryFloat(self))
+    }
 }
 
 impl ToDbValue for f64 {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_BINARY_DOUBLE
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::BinaryDouble(self))
     }
 }
 
@@ -734,6 +785,10 @@ macro_rules! impl_traits_for_integers {
                 fn db_type(&self) -> &'static DbType {
                     crate::DB_TYPE_NUMBER
                 }
+
+                fn into_db_value(self) -> Option<DbValue> {
+                    Some(DbValue::Number(OracleNumber::from(self)))
+                }
             }
         )*
     };
@@ -747,11 +802,19 @@ impl ToDbValue for JsonValue {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_JSON
     }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Json(self))
+    }
 }
 
 impl ToDbValue for OracleIntervalDS {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_INTERVAL_DS
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::IntervalDS(self))
     }
 }
 
@@ -759,11 +822,19 @@ impl ToDbValue for OracleIntervalYM {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_INTERVAL_YM
     }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::IntervalYM(self))
+    }
 }
 
 impl ToDbValue for OracleNumber {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_NUMBER
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Number(self))
     }
 }
 
@@ -775,11 +846,19 @@ impl ToDbValue for OracleTimestamp {
             crate::DB_TYPE_TIMESTAMP
         }
     }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Timestamp(self))
+    }
 }
 
 impl ToDbValue for Vector {
     fn db_type(&self) -> &'static DbType {
         crate::DB_TYPE_VECTOR
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        Some(DbValue::Vector(self))
     }
 }
 
@@ -795,6 +874,10 @@ where
         }
     }
 
+    fn into_db_value(self) -> Option<DbValue> {
+        if let Some(value) = self { <T>::into_db_value(value) } else { None }
+    }
+
     fn max_size(&self) -> usize {
         if let Some(value) = self { <T>::max_size(value) } else { 0 }
     }
@@ -803,6 +886,10 @@ where
 impl ToDbValue for &'static DbType {
     fn db_type(&self) -> &'static DbType {
         self
+    }
+
+    fn into_db_value(self) -> Option<DbValue> {
+        None
     }
 
     fn max_size(&self) -> usize {

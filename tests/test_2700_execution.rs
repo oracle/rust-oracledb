@@ -310,7 +310,10 @@ fn test_2711(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     let error = conn
         .execute_batch("insert into test_2711 values (:1)", params)
         .expect_err("mixed bind types in a batch must fail");
-    assert!(matches!(error.kind(), oracledb::ErrorKind::DifferentTypes(_, _)));
+    assert!(matches!(
+        error.kind(),
+        oracledb::ErrorKind::UnsupportedConversion(_, _)
+    ));
     Ok(())
 }
 
