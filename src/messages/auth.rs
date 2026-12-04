@@ -424,6 +424,15 @@ impl AuthMessage {
         }
     }
 
+    /// Returns the instance ID used to connect to the database.
+    pub(crate) fn get_instance_id(&self) -> usize {
+        if let Some(value) = self.session_data.get("AUTH_INSTANCE_NO") {
+            value.parse().unwrap()
+        } else {
+            1
+        }
+    }
+
     /// Returns the instance name used to connect to the database.
     pub(crate) fn get_instance_name(&self) -> String {
         if let Some(value) = self.session_data.get("AUTH_INSTANCENAME") {

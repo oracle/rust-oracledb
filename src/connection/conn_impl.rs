@@ -194,6 +194,11 @@ impl ConnImpl {
         self.db_info.get_db_name()
     }
 
+    /// Returns the instance ID used to connect to the database.
+    pub fn get_instance_id(&self) -> usize {
+        self.db_info.get_instance_id()
+    }
+
     /// Returns the instance name used to connect to the database.
     pub fn get_instance_name(&self) -> &str {
         self.db_info.get_instance_name()

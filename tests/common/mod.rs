@@ -228,6 +228,22 @@ pub fn is_on_oracle_cloud(
     Ok(service_name.is_some())
 }
 
+#[allow(dead_code)]
+/// Kills the session using the admin commnection.
+pub fn kill_session(
+    admin_conn: &oracledb::Connection,
+    conn: &oracledb::Connection,
+) -> Result<(), oracledb::Error> {
+    let sql = format!(
+        "alter system kill session '{},{},@{}'",
+        conn.session_id()?,
+        conn.serial_num()?,
+        conn.instance_id()?
+    );
+    admin_conn.execute(&sql, &[])?;
+    Ok(())
+}
+
 /// Prints the reason the test is being skipped and returns a boolean as a
 /// convenience to the caller. The word SKIPPED is prepended to the message
 /// before it is printed so that it can easily be read from the test output.

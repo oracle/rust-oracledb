@@ -38,6 +38,7 @@ pub(crate) struct DbInfo {
     db_domain: String,
     db_name: String,
     service_name: String,
+    instance_id: usize,
     instance_name: String,
     server_version: OracleVersion,
 }
@@ -51,6 +52,11 @@ impl DbInfo {
     /// Returns the name of the database.
     pub(crate) fn get_db_name(&self) -> &str {
         &self.db_name
+    }
+
+    /// Returns the instance ID used to connect to the database.
+    pub(crate) fn get_instance_id(&self) -> usize {
+        self.instance_id
     }
 
     /// Returns the instance name used to connect to the database.
@@ -86,6 +92,7 @@ impl DbInfo {
             db_domain: auth_message.get_db_domain(),
             db_name: auth_message.get_db_name(),
             service_name: auth_message.get_service_name(),
+            instance_id: auth_message.get_instance_id(),
             instance_name: auth_message.get_instance_name(),
             server_version: auth_message.get_server_version(client),
         }

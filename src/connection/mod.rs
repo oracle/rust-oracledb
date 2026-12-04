@@ -181,6 +181,11 @@ impl Connection {
         self.get_impl()?.get_type(name)
     }
 
+    /// Returns the instance ID used to connect to the database.
+    pub fn instance_id(&self) -> Result<usize, Error> {
+        Ok(self.get_impl()?.get_instance_id())
+    }
+
     /// Returns the instance name used to connect to the database.
     pub fn instance_name(&self) -> Result<&str, Error> {
         Ok(self.get_impl()?.get_instance_name())

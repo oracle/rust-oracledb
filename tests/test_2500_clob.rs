@@ -353,8 +353,6 @@ fn test_2518(
     admin_conn: oracledb::Connection,
     conn: oracledb::Connection,
 ) -> Result<(), oracledb::Error> {
-    let session_id = conn.session_id()?;
-    let serial_num = conn.serial_num()?;
     let text = "test_2518 - Data".to_string();
     let mut row = conn
         .statement("select to_clob(:1) from dual")?
@@ -362,10 +360,7 @@ fn test_2518(
         .build()?
         .query_row(&[&text])?;
     let mut lob: oracledb::Lob = row.take(0)?;
-    admin_conn.execute(
-        &format!("alter system kill session '{session_id},{serial_num}'"),
-        &[],
-    )?;
+    common::kill_session(&admin_conn, &conn)?;
     let io_error = lob.read_to_string(&mut String::new()).unwrap_err();
     let error =
         io_error.get_ref().unwrap().downcast_ref::<oracledb::Error>().unwrap();
