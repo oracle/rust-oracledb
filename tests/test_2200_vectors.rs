@@ -564,3 +564,19 @@ fn test_2221(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     assert_eq!(row.get::<i64>(1)?, n);
     Ok(())
 }
+
+/// Test vectors that are too large are rejected.
+#[rstest]
+fn test_2222(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    if common::skip_unless_sparse_vectors_supported(&conn) {
+        return Ok(());
+    }
+    let vector = oracledb::Vector::Sparse(oracledb::SparseVector::new(
+        65_535,
+        vec![0; 65_536],
+        oracledb::VectorData::Float32(vec![1.0; 65_536]),
+    ));
+    let error = conn.query_row("select :1", &[&vector]).unwrap_err();
+    assert!(matches!(error.kind(), oracledb::ErrorKind::NumericConversion));
+    Ok(())
+}

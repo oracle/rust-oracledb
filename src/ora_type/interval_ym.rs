@@ -91,7 +91,7 @@ impl ToBuf for OracleIntervalYM {
         write_length: bool,
     ) -> Result<(), Error> {
         if write_length {
-            buf.write_u8(db_type.buffer_size_factor.try_into().unwrap());
+            buf.write_u8(db_type.buffer_size_factor.try_into()?);
         }
         buf.write_u32be(
             (self.years() as u32).wrapping_add(constants::DURATION_MID),

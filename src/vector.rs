@@ -207,9 +207,9 @@ impl SparseVector {
 
     /// Encodes the sparse vector in the format required by the database.
     fn encode(&self, buf: &mut WriteBuffer) -> Result<(), Error> {
-        buf.write_u16be(self.indices.len().try_into().unwrap());
+        buf.write_u16be(self.indices.len().try_into()?);
         for ix in &self.indices {
-            buf.write_u32be((*ix).try_into().unwrap());
+            buf.write_u32be((*ix).try_into()?);
         }
         self.values.encode(buf)
     }
@@ -323,7 +323,7 @@ impl Vector {
         buf.write_u8(self.version());
         buf.write_u16be(self.flags());
         buf.write_u8(self.format() as u8);
-        buf.write_u32be(self.num_dimensions().try_into().unwrap());
+        buf.write_u32be(self.num_dimensions().try_into()?);
         buf.write_bytes(&[0u8; 8]); // norm (unused)
 
         // write data

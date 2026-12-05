@@ -43,6 +43,7 @@
     [ErrorKind::DeadConnection](crate::ErrorKind::DeadConnection) and the
     transport is closed so that subsequent attempts to use the connection will
     fail consistently.
+1.  Reduced the number of panics by returning errors intead.
 1.  Errors are now returned instead of panicking for unknown packet types,
     non-numeric error codes in refuse packets and requests for Native Network
     Encryption and Data Integrity (NNE)

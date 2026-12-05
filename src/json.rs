@@ -537,29 +537,29 @@ impl OsonDecoder {
 impl OsonEncoder {
     /// Adds a field name to the list of field names and places it in the
     /// correct field names segment.
-    fn add_field_name(&mut self, name: &str) {
+    fn add_field_name(&mut self, name: &str) -> Result<(), Error> {
         let field_name = OsonFieldName::new(name);
         self.field_names.insert(name.to_string());
         if name.len() <= 255 {
-            self.short_field_names_seg.add_name(field_name);
+            self.short_field_names_seg.add_name(field_name)
         } else {
-            self.long_field_names_seg.add_name(field_name);
+            self.long_field_names_seg.add_name(field_name)
         }
     }
 
     /// Determines the set of flags to use for the OSON header.
-    fn determine_flags(&mut self, value: &JsonValue) -> u16 {
+    fn determine_flags(&mut self, value: &JsonValue) -> Result<u16, Error> {
         // if value is a simple scalar, nothing more needs to be done
         let mut flags: u16 = OSON_FLAG_INLINE_LEAF;
         if value.is_scalar() {
-            return flags | OSON_FLAG_IS_SCALAR;
+            return Ok(flags | OSON_FLAG_IS_SCALAR);
         }
 
         // examine all values recursively to determine the unique set of field
         // names and whether they need to be added to the short field names
         // segment (names <= 255 bytes) or the long field names segment
         // (greater than 255 bytes)
-        self.examine_node(value);
+        self.examine_node(value)?;
         self.short_field_names_seg.process_field_names(0);
         let num_short_field_names =
             self.short_field_names_seg.field_names.len();
@@ -580,13 +580,13 @@ impl OsonEncoder {
                 flags |= OSON_FLAG_NUM_FNAMES_UINT32;
             }
         }
-        flags
+        Ok(flags)
     }
 
     /// Encodes the value as OSON encoded bytes into a buffer and returns it.
     fn encode(&mut self, value: &JsonValue) -> Result<WriteBuffer, Error> {
         let mut buf = WriteBuffer::new();
-        let mut flags = self.determine_flags(value);
+        let mut flags = self.determine_flags(value)?;
 
         // encode the values in the tree segment
         let segs = [&self.short_field_names_seg, &self.long_field_names_seg];
@@ -611,21 +611,21 @@ impl OsonEncoder {
 
         // write extended header, if applicable
         if !value.is_scalar() {
-            self.write_extended_header(&mut buf);
+            self.write_extended_header(&mut buf)?;
         }
 
         // write size of tree segment
         if tree_seg_length < 65536 {
-            buf.write_u16be(tree_seg_length.try_into().unwrap());
+            buf.write_u16be(tree_seg_length.try_into()?);
         } else {
-            buf.write_u32be(tree_seg_length.try_into().unwrap());
+            buf.write_u32be(tree_seg_length.try_into()?);
         }
 
         // write remainder of header and any field name segments, if applicable
         if !value.is_scalar() {
             buf.write_u16be(0); // number of "tiny" nodes (always zero)
             for seg in segs {
-                seg.write_to_buf(&mut buf);
+                seg.write_to_buf(&mut buf)?;
             }
         }
 
@@ -639,19 +639,20 @@ impl OsonEncoder {
     /// Examines the value. If is an object, all keys are extracted and unique
     /// names retained. Elements in arrays and the values in objects are then
     /// examined to determine if they contain objects as well.
-    fn examine_node(&mut self, value: &JsonValue) {
+    fn examine_node(&mut self, value: &JsonValue) -> Result<(), Error> {
         if let JsonValue::JsonArray(array) = value {
             for child_value in array {
-                self.examine_node(child_value);
+                self.examine_node(child_value)?;
             }
         } else if let JsonValue::JsonObject(map) = value {
             for (key, child_value) in map {
                 if !self.field_names.contains(key) {
-                    self.add_field_name(key);
+                    self.add_field_name(key)?;
                 }
-                self.examine_node(child_value);
+                self.examine_node(child_value)?;
             }
         }
+        Ok(())
     }
 
     /// Creates a new OSON encoder.
@@ -666,22 +667,25 @@ impl OsonEncoder {
 
     /// Writes the extended header containing informationg about the short and
     /// long field name segments.
-    fn write_extended_header(&self, buf: &mut WriteBuffer) {
+    fn write_extended_header(
+        &self,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         // write the number of short field names
         let num_short_field_names =
             self.short_field_names_seg.field_names.len();
         match self.field_id_length {
-            1 => buf.write_u8(num_short_field_names.try_into().unwrap()),
-            2 => buf.write_u16be(num_short_field_names.try_into().unwrap()),
-            _ => buf.write_u32be(num_short_field_names.try_into().unwrap()),
+            1 => buf.write_u8(num_short_field_names.try_into()?),
+            2 => buf.write_u16be(num_short_field_names.try_into()?),
+            _ => buf.write_u32be(num_short_field_names.try_into()?),
         }
 
         // write the size of the short field names segment
         let short_names_seg_length = self.short_field_names_seg.buf.len();
         if short_names_seg_length < 65536 {
-            buf.write_u16be(short_names_seg_length.try_into().unwrap());
+            buf.write_u16be(short_names_seg_length.try_into()?);
         } else {
-            buf.write_u32be(short_names_seg_length.try_into().unwrap());
+            buf.write_u32be(short_names_seg_length.try_into()?);
         }
 
         // write information about the long field names segment, if applicable
@@ -693,23 +697,28 @@ impl OsonEncoder {
                 secondary_flags = OSON_FLAG_SEC_FNAMES_SEG_UINT16;
             }
             buf.write_u16be(secondary_flags);
-            buf.write_u32be(num_field_names.try_into().unwrap());
-            buf.write_u32be(seg_length.try_into().unwrap());
+            buf.write_u32be(num_field_names.try_into()?);
+            buf.write_u32be(seg_length.try_into()?);
         }
+        Ok(())
     }
 }
 
 impl OsonEncoderFieldNamesSeg {
     /// Adds a name to the field names segment.
-    fn add_name(&mut self, mut field_name: OsonFieldName) {
+    fn add_name(
+        &mut self,
+        mut field_name: OsonFieldName,
+    ) -> Result<(), Error> {
         field_name.offset = self.buf.len();
         if field_name.name.len() <= 255 {
-            self.buf.write_u8(field_name.name.len().try_into().unwrap());
+            self.buf.write_u8(field_name.name.len().try_into()?);
         } else {
-            self.buf.write_u16be(field_name.name.len().try_into().unwrap());
+            self.buf.write_u16be(field_name.name.len().try_into()?);
         }
         self.buf.write_bytes(field_name.name.as_bytes());
         self.field_names.push(field_name);
+        Ok(())
     }
 
     /// Creates a new OSON encoder field names segment.
@@ -730,13 +739,13 @@ impl OsonEncoderFieldNamesSeg {
     }
 
     /// Writes the contents of the field names segment to the buffer.
-    fn write_to_buf(&self, buf: &mut WriteBuffer) {
+    fn write_to_buf(&self, buf: &mut WriteBuffer) -> Result<(), Error> {
         // write array of hash ids
         for field_name in &self.field_names {
             if field_name.name.len() <= 255 {
-                buf.write_u8(field_name.hash_id.try_into().unwrap());
+                buf.write_u8(field_name.hash_id.try_into()?);
             } else {
-                buf.write_u16be(field_name.hash_id.try_into().unwrap());
+                buf.write_u16be(field_name.hash_id.try_into()?);
             }
         }
 
@@ -744,21 +753,22 @@ impl OsonEncoderFieldNamesSeg {
         let seg_length = self.buf.len();
         for field_name in &self.field_names {
             if seg_length < 65536 {
-                buf.write_u16be(field_name.offset.try_into().unwrap());
+                buf.write_u16be(field_name.offset.try_into()?);
             } else {
-                buf.write_u32be(field_name.offset.try_into().unwrap());
+                buf.write_u32be(field_name.offset.try_into()?);
             }
         }
 
         // write the field name data
         buf.write_bytes(self.buf.get_buf());
+        Ok(())
     }
 }
 
 impl OsonEncoderTreeSeg {
     /// Encodes a JSON array node in the tree segment.
     fn encode_array(&mut self, array: &Vec<JsonValue>) -> Result<(), Error> {
-        self.encode_container_header(OSON_TYPE_ARRAY, array.len());
+        self.encode_container_header(OSON_TYPE_ARRAY, array.len())?;
         let mut offsets_pos = self.buf.reserve_bytes(array.len() * 4);
         let mut offsets: Vec<usize> = Vec::new();
         for value in array {
@@ -766,14 +776,18 @@ impl OsonEncoderTreeSeg {
             self.encode_node(value)?;
         }
         for offset in offsets {
-            self.buf.write_u32be_at(offset.try_into().unwrap(), offsets_pos);
+            self.buf.write_u32be_at(offset.try_into()?, offsets_pos);
             offsets_pos += 4;
         }
         Ok(())
     }
 
     /// Encodes the first part of a container node (array/object).
-    fn encode_container_header(&mut self, node_type: u8, num_children: usize) {
+    fn encode_container_header(
+        &mut self,
+        node_type: u8,
+        num_children: usize,
+    ) -> Result<(), Error> {
         let mut final_node_type = node_type;
         final_node_type |= 0x20; // use u32 for offsets
         if num_children > 65535 {
@@ -783,12 +797,11 @@ impl OsonEncoderTreeSeg {
         }
         self.buf.write_u8(final_node_type);
         match num_children {
-            0..=255 => self.buf.write_u8(num_children.try_into().unwrap()),
-            256..=65535 => {
-                self.buf.write_u16be(num_children.try_into().unwrap())
-            }
-            _ => self.buf.write_u32be(num_children.try_into().unwrap()),
+            0..=255 => self.buf.write_u8(num_children.try_into()?),
+            256..=65535 => self.buf.write_u16be(num_children.try_into()?),
+            _ => self.buf.write_u32be(num_children.try_into()?),
         }
+        Ok(())
     }
 
     /// Encodes a node in the tree segment.
@@ -835,10 +848,10 @@ impl OsonEncoderTreeSeg {
             JsonValue::Raw(v) => {
                 if v.len() < 65536 {
                     self.buf.write_u8(OSON_TYPE_BINARY_LENGTH_UINT16);
-                    self.buf.write_u16be(v.len().try_into().unwrap());
+                    self.buf.write_u16be(v.len().try_into()?);
                 } else {
                     self.buf.write_u8(OSON_TYPE_BINARY_LENGTH_UINT32);
-                    self.buf.write_u32be(v.len().try_into().unwrap());
+                    self.buf.write_u32be(v.len().try_into()?);
                 }
                 self.buf.write_bytes(v);
                 Ok(())
@@ -847,15 +860,15 @@ impl OsonEncoderTreeSeg {
                 match v.len() {
                     0..=255 => {
                         self.buf.write_u8(OSON_TYPE_STRING_LENGTH_UINT8);
-                        self.buf.write_u8(v.len().try_into().unwrap());
+                        self.buf.write_u8(v.len().try_into()?);
                     }
                     256..=65535 => {
                         self.buf.write_u8(OSON_TYPE_STRING_LENGTH_UINT16);
-                        self.buf.write_u16be(v.len().try_into().unwrap());
+                        self.buf.write_u16be(v.len().try_into()?);
                     }
                     _ => {
                         self.buf.write_u8(OSON_TYPE_STRING_LENGTH_UINT32);
-                        self.buf.write_u32be(v.len().try_into().unwrap());
+                        self.buf.write_u32be(v.len().try_into()?);
                     }
                 }
                 if !v.is_empty() {
@@ -880,7 +893,7 @@ impl OsonEncoderTreeSeg {
                 v.encode(&mut encoded)?;
                 self.buf.write_u8(OSON_TYPE_EXTENDED);
                 self.buf.write_u8(OSON_TYPE_VECTOR);
-                self.buf.write_u32be(encoded.len().try_into().unwrap());
+                self.buf.write_u32be(encoded.len().try_into()?);
                 self.buf.write_bytes(encoded.get_buf());
                 Ok(())
             }
@@ -892,13 +905,13 @@ impl OsonEncoderTreeSeg {
         &mut self,
         map: &HashMap<String, JsonValue>,
     ) -> Result<(), Error> {
-        self.encode_container_header(OSON_TYPE_OBJECT, map.len());
+        self.encode_container_header(OSON_TYPE_OBJECT, map.len())?;
         for key in map.keys() {
             let field_id = *self.field_id_map.get(key).unwrap();
             match self.field_id_length {
-                1 => self.buf.write_u8(field_id.try_into().unwrap()),
-                2 => self.buf.write_u16be(field_id.try_into().unwrap()),
-                _ => self.buf.write_u32be(field_id.try_into().unwrap()),
+                1 => self.buf.write_u8(field_id.try_into()?),
+                2 => self.buf.write_u16be(field_id.try_into()?),
+                _ => self.buf.write_u32be(field_id.try_into()?),
             }
         }
         let mut offsets_pos = self.buf.reserve_bytes(map.len() * 4);
@@ -908,7 +921,7 @@ impl OsonEncoderTreeSeg {
             self.encode_node(value)?;
         }
         for offset in offsets {
-            self.buf.write_u32be_at(offset.try_into().unwrap(), offsets_pos);
+            self.buf.write_u32be_at(offset.try_into()?, offsets_pos);
             offsets_pos += 4;
         }
         Ok(())

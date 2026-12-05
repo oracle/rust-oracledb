@@ -77,6 +77,7 @@ pub enum ErrorKind {
     NoDataFound,
     NotConnected,
     NotImplemented(String),
+    NumericConversion,
     OperationNotSupportedOnBfile,
     OperationOnlySupportedOnBfile,
     OutOfData,
@@ -159,6 +160,12 @@ impl From<std::io::Error> for Error {
 impl From<std::str::Utf8Error> for Error {
     fn from(e: std::str::Utf8Error) -> Error {
         Self::new(ErrorKind::InvalidEncodedString, Some(Box::new(e)))
+    }
+}
+
+impl From<std::num::TryFromIntError> for Error {
+    fn from(e: std::num::TryFromIntError) -> Error {
+        Self::new(ErrorKind::NumericConversion, Some(Box::new(e)))
     }
 }
 
@@ -325,6 +332,9 @@ impl fmt::Display for Error {
                      (CONNECTION_ID={connection_id})"
             )?,
             ErrorKind::LockPoisoned => fmt.write_str("lock poisoned")?,
+            ErrorKind::NumericConversion => {
+                fmt.write_str("number conversion failed")?
+            }
             ErrorKind::OutOfData => fmt.write_str("out of data")?,
             ErrorKind::OutOfRange(m) => write!(fmt, "{}", m)?,
             ErrorKind::ParseError(s, p) => {
