@@ -63,32 +63,34 @@ instead of the mouse.
    - 2.6.1 [Enabling DRCP in Oracle Database](#enabledrcp)
    - 2.6.2 [Configuring Applications to Use DRCP](#configuredrcp)
 
-   2.6 [Deep Data Security](#deepdatasecurity)
-   - 2.6.1 [Creating an End-User Security Context Payload](#createendusersecctx)
-   - 2.6.2 [Setting an End-User Security Context Payload](#setendusersecctx)
-   - 2.6.3 [Clearing an End-User Security Context Payload](#clearendusersecctx)
+   2.7 [Deep Data Security](#deepdatasecurity)
+   - 2.7.1 [Creating an End-User Security Context Payload](#createendusersecctx)
+   - 2.7.2 [Setting an End-User Security Context Payload](#setendusersecctx)
+   - 2.7.3 [Clearing an End-User Security Context Payload](#clearendusersecctx)
 
-   2.7 [Privileged Connections](#privilegedconn)
+   2.8 [Privileged Connections](#privilegedconn)
 
-   2.8 [Securely Encrypting Network Traffic to Oracle Database](#netencrypt)
+   2.9 [Securely Encrypting Network Traffic to Oracle Database](#netencrypt)
 
-   2.9 [Resetting Passwords](#resetpassword)
+   2.10 [Resetting Passwords](#resetpassword)
 
-   2.10 [Connecting to Oracle Cloud Autonomous Databases](#autonomousdb)
-   - 2.10.1 [One-way TLS Connection to Oracle Autonomous Database](#onewaytls)
-     - 2.10.1.1 [Allowing One-way TLS Access to Oracle Autonomous Database](#allowonewaytls)
-     - 2.10.1.2 [Connecting with One-way TLS](#connectonewaytls)
-   - 2.10.2 [Mutual TLS (mTLS) Connection to Oracle Autonomous Database](#twowaytls)
-     - 2.10.2.1 [Allowing mTLS Access to Oracle Autonomous Database](#allowmtls)
-     - 2.10.2.2 [Downloading the Database Wallet](#getwallet)
-     - 2.10.2.3 [Connecting with mTLS](#connectmtls)
-     - 2.10.2.4 [Using the Easy Connect Syntax with Oracle Autonomous Database](#easyconnectadb)
-     - 2.10.2.5 [Creating a PEM File](#createpem)
+   2.11 [Connecting to Oracle Cloud Autonomous Databases](#autonomousdb)
+   - 2.11.1 [One-way TLS Connection to Oracle Autonomous Database](#onewaytls)
+     - 2.11.1.1 [Allowing One-way TLS Access to Oracle Autonomous Database](#allowonewaytls)
+     - 2.11.1.2 [Connecting with One-way TLS](#connectonewaytls)
+   - 2.11.2 [Mutual TLS (mTLS) Connection to Oracle Autonomous Database](#twowaytls)
+     - 2.11.2.1 [Allowing mTLS Access to Oracle Autonomous Database](#allowmtls)
+     - 2.11.2.2 [Downloading the Database Wallet](#getwallet)
+     - 2.11.2.3 [Connecting with mTLS](#connectmtls)
+     - 2.11.2.4 [Using the Easy Connect Syntax with Oracle Autonomous Database](#easyconnectadb)
+     - 2.11.2.5 [Creating a PEM File](#createpem)
 
 3. [Authentication Options](#authentication_methods)
 
    3.1 [Database Authentication](#dbauthentication)
+
    3.2 [Proxy Authentication](#proxyauth)
+
    3.3 [Token-Based Authentication](#tokenauth)
    - 3.3.1 [OCI IAM Token-Based Authentication](#ociiamtokenauth)
    - 3.3.2 [OAuth 2.0 Token-Based Authentication](#oauthtokenauth)
