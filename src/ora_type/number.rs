@@ -40,7 +40,11 @@ use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
 
 #[cfg(feature = "arrow")]
-use arrow_array::types::{ArrowPrimitiveType, Decimal256Type, DecimalType};
+use arrow_array::types::ArrowPrimitiveType;
+#[cfg(feature = "arrow")]
+use arrow_array::types::Decimal256Type;
+#[cfg(feature = "arrow")]
+use arrow_array::types::DecimalType;
 
 #[cfg(feature = "arrow")]
 type Decimal256Value = <Decimal256Type as ArrowPrimitiveType>::Native;

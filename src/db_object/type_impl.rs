@@ -32,7 +32,10 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
-use super::{AssociativeArray, DbObject, NestedTable, Varray};
+use super::AssociativeArray;
+use super::DbObject;
+use super::NestedTable;
+use super::Varray;
 use crate::error::Error;
 use crate::metadata::Metadata;
 

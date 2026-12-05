@@ -35,7 +35,8 @@ use std::time::Duration;
 use std::time::Instant;
 
 use crate::bind_params::BindParameters;
-use crate::client::{Client, ClientRef};
+use crate::client::Client;
+use crate::client::ClientRef;
 use crate::config::Config;
 use crate::cursor::Cursor;
 use crate::db_info::DbInfo;

@@ -28,7 +28,8 @@
 // Shows inserting and querying BINARY VECTOR columns.
 //-----------------------------------------------------------------------------
 
-use oracledb::{Vector, VectorData};
+use oracledb::Vector;
+use oracledb::VectorData;
 
 mod common;
 

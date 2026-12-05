@@ -31,7 +31,8 @@ mod common;
 use common::admin_conn;
 use common::conn;
 use rstest::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::time::Instant;
 
 /// Creates an end user security context for testing.
 fn create_end_user_security_context(

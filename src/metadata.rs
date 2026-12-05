@@ -32,7 +32,8 @@ use std::sync::Arc;
 
 use crate::client::Client;
 use crate::constants;
-use crate::db_object::{DbObjectType, DbObjectTypeIdentity};
+use crate::db_object::DbObjectType;
+use crate::db_object::DbObjectTypeIdentity;
 use crate::db_type::DbType;
 use crate::db_value::ToDbValue;
 use crate::error::Error;

@@ -31,21 +31,40 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use arrow_array::RecordBatch;
+use arrow_array::RecordBatchReader;
 use arrow_array::builder::ArrayBuilder;
+use arrow_array::builder::BinaryBuilder;
+use arrow_array::builder::BooleanBuilder;
+use arrow_array::builder::Decimal128Builder;
+use arrow_array::builder::Decimal256Builder;
+use arrow_array::builder::Float32Builder;
+use arrow_array::builder::Float64Builder;
+use arrow_array::builder::Int8Builder;
+use arrow_array::builder::Int16Builder;
+use arrow_array::builder::Int32Builder;
+use arrow_array::builder::Int64Builder;
+use arrow_array::builder::LargeBinaryBuilder;
+use arrow_array::builder::LargeStringBuilder;
+use arrow_array::builder::StringBuilder;
+use arrow_array::builder::TimestampMicrosecondBuilder;
+use arrow_array::builder::TimestampMillisecondBuilder;
+use arrow_array::builder::TimestampNanosecondBuilder;
+use arrow_array::builder::TimestampSecondBuilder;
+use arrow_array::builder::UInt8Builder;
+use arrow_array::builder::UInt16Builder;
+use arrow_array::builder::UInt32Builder;
+use arrow_array::builder::UInt64Builder;
 use arrow_array::builder::make_builder;
-use arrow_array::builder::{
-    BinaryBuilder, BooleanBuilder, Decimal128Builder, Decimal256Builder,
-    Float32Builder, Float64Builder, Int8Builder, Int16Builder, Int32Builder,
-    Int64Builder, LargeBinaryBuilder, LargeStringBuilder, StringBuilder,
-    TimestampMicrosecondBuilder, TimestampMillisecondBuilder,
-    TimestampNanosecondBuilder, TimestampSecondBuilder, UInt8Builder,
-    UInt16Builder, UInt32Builder, UInt64Builder,
-};
-use arrow_array::types::{
-    Decimal128Type, Decimal256Type, validate_decimal_precision_and_scale,
-};
-use arrow_array::{RecordBatch, RecordBatchReader};
-use arrow_schema::{ArrowError, DataType, Field, Schema, SchemaRef, TimeUnit};
+use arrow_array::types::Decimal128Type;
+use arrow_array::types::Decimal256Type;
+use arrow_array::types::validate_decimal_precision_and_scale;
+use arrow_schema::ArrowError;
+use arrow_schema::DataType;
+use arrow_schema::Field;
+use arrow_schema::Schema;
+use arrow_schema::SchemaRef;
+use arrow_schema::TimeUnit;
 
 use crate::bind_params::BindParameters;
 use crate::constants;

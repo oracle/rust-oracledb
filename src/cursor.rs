@@ -35,8 +35,10 @@ use std::sync::Arc;
 use crate::error::Error;
 use crate::metadata::Metadata;
 use crate::response::Response;
-use crate::row::{DbRow, Row};
-use crate::statement::{CachedStatement, Statement};
+use crate::row::DbRow;
+use crate::row::Row;
+use crate::statement::CachedStatement;
+use crate::statement::Statement;
 
 /// Represents a set of rows retrieved from the database by calling
 /// [Connection::query()](`crate::Connection::query`) or

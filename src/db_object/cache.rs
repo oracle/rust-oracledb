@@ -32,9 +32,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::DbObjectType;
-use super::type_impl::{DbObjectTypeBody, DbObjectTypeIdentity};
+use super::type_impl::DbObjectTypeBody;
+use super::type_impl::DbObjectTypeIdentity;
 use crate::bind_params::BindParameters;
-use crate::client::{Client, ClientRef};
+use crate::client::Client;
+use crate::client::ClientRef;
 use crate::cursor::Cursor;
 use crate::db_type::DbType;
 use crate::db_value::ToDbValue;

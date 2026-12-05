@@ -31,7 +31,10 @@ mod common;
 use common::admin_conn;
 use common::conn;
 use rstest::*;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::Read;
+use std::io::Seek;
+use std::io::SeekFrom;
+use std::io::Write;
 
 #[rstest]
 /// Validates reading a CLOB locator using 'Read::read_to_string()'.

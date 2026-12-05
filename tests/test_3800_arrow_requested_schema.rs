@@ -35,19 +35,35 @@ mod common;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use arrow_array::Array;
+use arrow_array::BinaryArray;
+use arrow_array::BooleanArray;
+use arrow_array::Decimal128Array;
+use arrow_array::Decimal256Array;
+use arrow_array::Float32Array;
+use arrow_array::Float64Array;
+use arrow_array::Int64Array;
+use arrow_array::LargeBinaryArray;
+use arrow_array::LargeStringArray;
+use arrow_array::StringArray;
+use arrow_array::TimestampMicrosecondArray;
+use arrow_array::TimestampMillisecondArray;
+use arrow_array::TimestampNanosecondArray;
+use arrow_array::TimestampSecondArray;
+use arrow_array::UInt64Array;
 use arrow_array::cast::AsArray;
-use arrow_array::types::{
-    Int8Type, Int16Type, Int32Type, Int64Type, UInt8Type, UInt16Type,
-    UInt32Type, UInt64Type,
-};
-use arrow_array::{
-    Array, BinaryArray, BooleanArray, Decimal128Array, Decimal256Array,
-    Float32Array, Float64Array, Int64Array, LargeBinaryArray,
-    LargeStringArray, StringArray, TimestampMicrosecondArray,
-    TimestampMillisecondArray, TimestampNanosecondArray, TimestampSecondArray,
-    UInt64Array,
-};
-use arrow_schema::{DataType, Field, Schema, TimeUnit};
+use arrow_array::types::Int8Type;
+use arrow_array::types::Int16Type;
+use arrow_array::types::Int32Type;
+use arrow_array::types::Int64Type;
+use arrow_array::types::UInt8Type;
+use arrow_array::types::UInt16Type;
+use arrow_array::types::UInt32Type;
+use arrow_array::types::UInt64Type;
+use arrow_schema::DataType;
+use arrow_schema::Field;
+use arrow_schema::Schema;
+use arrow_schema::TimeUnit;
 use rstest::*;
 
 use common::conn;

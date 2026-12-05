@@ -28,7 +28,9 @@
 // Shows inserting and querying SPARSE VECTOR columns.
 //-----------------------------------------------------------------------------
 
-use oracledb::{SparseVector, Vector, VectorData};
+use oracledb::SparseVector;
+use oracledb::Vector;
+use oracledb::VectorData;
 
 mod common;
 

@@ -30,7 +30,8 @@ mod common;
 
 use common::conn;
 use rstest::*;
-use std::io::{Read, Write};
+use std::io::Read;
+use std::io::Write;
 
 /// Create a vector with a deterministic pattern of bytes.
 fn make_patterned_bytes(size: usize) -> Vec<u8> {

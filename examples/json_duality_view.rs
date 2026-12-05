@@ -30,7 +30,8 @@
 
 use std::collections::HashMap;
 
-use oracledb::{JsonValue, OracleNumber};
+use oracledb::JsonValue;
+use oracledb::OracleNumber;
 
 mod common;
 

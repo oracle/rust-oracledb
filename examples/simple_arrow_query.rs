@@ -29,7 +29,8 @@
 // Run as `cargo run --example simple_arrow_query --features arrow [--release]`
 //-----------------------------------------------------------------------------
 
-use arrow_array::{Array, StringArray};
+use arrow_array::Array;
+use arrow_array::StringArray;
 
 mod common;
 

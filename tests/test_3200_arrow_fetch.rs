@@ -30,13 +30,22 @@
 
 mod common;
 
-use arrow_array::{
-    Array, Decimal128Array, Float64Array, Int8Array, Int16Array, Int32Array,
-    Int64Array, LargeBinaryArray, LargeStringArray, StringArray,
-    TimestampMicrosecondArray, TimestampMillisecondArray,
-    TimestampNanosecondArray, TimestampSecondArray,
-};
-use arrow_schema::{DataType, TimeUnit};
+use arrow_array::Array;
+use arrow_array::Decimal128Array;
+use arrow_array::Float64Array;
+use arrow_array::Int8Array;
+use arrow_array::Int16Array;
+use arrow_array::Int32Array;
+use arrow_array::Int64Array;
+use arrow_array::LargeBinaryArray;
+use arrow_array::LargeStringArray;
+use arrow_array::StringArray;
+use arrow_array::TimestampMicrosecondArray;
+use arrow_array::TimestampMillisecondArray;
+use arrow_array::TimestampNanosecondArray;
+use arrow_array::TimestampSecondArray;
+use arrow_schema::DataType;
+use arrow_schema::TimeUnit;
 use rstest::*;
 
 use common::conn;

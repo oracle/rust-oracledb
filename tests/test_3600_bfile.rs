@@ -30,7 +30,8 @@ mod common;
 
 use common::conn;
 use rstest::*;
-use std::io::{Read, Write};
+use std::io::Read;
+use std::io::Write;
 
 /// Owns the server files used by BFILE tests in a configured directory.
 struct BfileManager {

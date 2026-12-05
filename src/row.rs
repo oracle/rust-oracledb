@@ -33,7 +33,9 @@ use std::sync::Arc;
 
 use crate::client::ClientRef;
 use crate::column_index::ColumnIndex;
-use crate::db_value::{DbValue, FromDbValue, PendingDbValue};
+use crate::db_value::DbValue;
+use crate::db_value::FromDbValue;
+use crate::db_value::PendingDbValue;
 use crate::error::Error;
 use crate::metadata::Metadata;
 

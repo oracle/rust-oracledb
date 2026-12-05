@@ -27,7 +27,8 @@
 //-----------------------------------------------------------------------------
 
 use rstest::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::time::Instant;
 
 mod common;
 

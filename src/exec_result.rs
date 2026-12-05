@@ -32,7 +32,8 @@ use std::sync::Arc;
 
 use crate::metadata::Metadata;
 use crate::response::Response;
-use crate::row::{DbRow, Row};
+use crate::row::DbRow;
+use crate::row::Row;
 use crate::statement::CachedStatement;
 
 #[derive(Debug)]

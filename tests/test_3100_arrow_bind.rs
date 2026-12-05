@@ -32,16 +32,38 @@ mod common;
 
 use std::sync::Arc;
 
-use arrow_array::types::{ArrowPrimitiveType, Decimal256Type, Float16Type};
-use arrow_array::{
-    Array, BinaryArray, BooleanArray, Date32Array, Decimal128Array,
-    Decimal256Array, FixedSizeBinaryArray, Float16Array, Float32Array,
-    Float64Array, Int8Array, Int16Array, Int32Array, Int64Array, NullArray,
-    RecordBatch, StringArray, TimestampMicrosecondArray,
-    TimestampMillisecondArray, TimestampNanosecondArray, TimestampSecondArray,
-    UInt8Array, UInt16Array, UInt32Array, UInt64Array,
-};
-use arrow_schema::{DataType, Field, Schema, TimeUnit};
+use arrow_array::Array;
+use arrow_array::BinaryArray;
+use arrow_array::BooleanArray;
+use arrow_array::Date32Array;
+use arrow_array::Decimal128Array;
+use arrow_array::Decimal256Array;
+use arrow_array::FixedSizeBinaryArray;
+use arrow_array::Float16Array;
+use arrow_array::Float32Array;
+use arrow_array::Float64Array;
+use arrow_array::Int8Array;
+use arrow_array::Int16Array;
+use arrow_array::Int32Array;
+use arrow_array::Int64Array;
+use arrow_array::NullArray;
+use arrow_array::RecordBatch;
+use arrow_array::StringArray;
+use arrow_array::TimestampMicrosecondArray;
+use arrow_array::TimestampMillisecondArray;
+use arrow_array::TimestampNanosecondArray;
+use arrow_array::TimestampSecondArray;
+use arrow_array::UInt8Array;
+use arrow_array::UInt16Array;
+use arrow_array::UInt32Array;
+use arrow_array::UInt64Array;
+use arrow_array::types::ArrowPrimitiveType;
+use arrow_array::types::Decimal256Type;
+use arrow_array::types::Float16Type;
+use arrow_schema::DataType;
+use arrow_schema::Field;
+use arrow_schema::Schema;
+use arrow_schema::TimeUnit;
 use rstest::*;
 
 use common::conn;
