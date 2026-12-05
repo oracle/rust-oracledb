@@ -48,6 +48,7 @@ pub enum ErrorKind {
     ColumnTruncated(usize, usize),
     DbError(DbError),
     DeadConnection,
+    EmptyStatement,
     EndUserSecurityContextRequiresTcps,
     IfileCycleDetected(String, String),
     IntegerTooLarge(usize, usize),
@@ -235,6 +236,9 @@ impl fmt::Display for Error {
             }
             ErrorKind::DeadConnection => {
                 fmt.write_str("the database or network closed the connection")?
+            }
+            ErrorKind::EmptyStatement => {
+                fmt.write_str("statement has no SQL text to execute")?
             }
             ErrorKind::EndUserSecurityContextRequiresTcps => fmt.write_str(
                 "end_user_security_context requires use of the tcps protocol",
@@ -562,6 +566,12 @@ impl Error {
     /// error.
     pub(crate) fn dead_connection_from_db_error(cause: Error) -> Error {
         Error::new(ErrorKind::DeadConnection, Some(Box::new(cause)))
+    }
+
+    /// Creates an error for an empty statement, that is, a statement with no
+    /// SQL text and no cursor associated it it.
+    pub(crate) fn empty_statement() -> Self {
+        Self::new(ErrorKind::EmptyStatement, None)
     }
 
     /// Creates an error for attempting Deep Data Security over a non-TCPS

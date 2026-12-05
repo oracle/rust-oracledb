@@ -861,3 +861,11 @@ fn test_2730(
 
     Ok(())
 }
+
+#[rstest]
+/// Tests handling of attempts to execute an empty statement.
+fn test_2731(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let err = conn.execute("", &[]).unwrap_err();
+    assert_eq!(err.kind(), &oracledb::ErrorKind::EmptyStatement);
+    Ok(())
+}

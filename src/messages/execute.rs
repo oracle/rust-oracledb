@@ -219,7 +219,7 @@ impl ExecuteMessage<'_, '_> {
         }
         if !statement.has_cursor() || statement.is_ddl() {
             if statement.sql().is_empty() {
-                todo!();
+                return Err(Error::empty_statement());
             }
             let sql_bytes = statement.sql().as_bytes();
             buf.write_bytes_with_length(sql_bytes);

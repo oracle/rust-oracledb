@@ -51,6 +51,10 @@
 1.  Correct writing null boolean and DbObject values to the database.
 1.  Ensure that REF cursors use the full execute (and fetch) RPC instead of the
     simple fetch RPC as some older databases require this.
+1.  An error ([ErrorKind::EmptyStatement](crate::ErrorKind::EmptyStatement)) is
+    now returned when executing a statement that has no SQL text and no
+    associated cursor instead of panicking
+    ([issue 43](https://github.com/oracle/rust-oracledb/issues/43)).
 1.  Use `debug_struct()` for `Error` so that the cause is not lost when
     debugging errors
     ([issue 76](https://github.com/oracle/rust-oracledb/issues/76)).
