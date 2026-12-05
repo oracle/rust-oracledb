@@ -277,6 +277,7 @@ fn test_2010(
     }
     let session_id = conn.session_id()?;
     let serial_num = conn.serial_num()?;
+    let instance_id = conn.instance_id()?;
     let thread = std::thread::spawn(move || {
         let result = conn.query_row(
             "select count(*) from all_objects cross join all_objects",
@@ -285,10 +286,10 @@ fn test_2010(
         (result, conn)
     });
     std::thread::sleep(Duration::from_millis(1000));
-    admin_conn.execute(
-        &format!("alter system cancel sql '{session_id},{serial_num}'"),
-        &[],
-    )?;
+    let sql = format!(
+        "alter system cancel sql '{session_id},{serial_num},@{instance_id}'"
+    );
+    admin_conn.execute(&sql, &[])?;
     let (result, conn) = thread.join().unwrap();
     let error = result.unwrap_err();
     assert_eq!(error.db_error_code(), Some(1013));
