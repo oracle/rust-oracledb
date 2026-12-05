@@ -76,9 +76,14 @@ impl Message for FetchMessage<'_> {
         resp.set_num_columns(self.statement.out_metadata().len());
     }
 
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_function_header(client, constants::TTC_RPC_FETCH);
         buf.write_ub2(self.statement.cursor_id());
         buf.write_ub4(self.statement.options().fetch_array_size());
+        Ok(())
     }
 }

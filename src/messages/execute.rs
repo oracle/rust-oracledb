@@ -70,7 +70,7 @@ impl ExecuteMessage<'_, '_> {
         &self,
         buf: &mut WriteBuffer,
         bind_indexes: Vec<usize>,
-    ) {
+    ) -> Result<(), Error> {
         let binds = self.statement.binds();
         for row_index in 0..self.params.num_rows() {
             buf.write_u8(constants::TTC_MSG_TYPE_ROW_DATA);
@@ -80,9 +80,10 @@ impl ExecuteMessage<'_, '_> {
                     *column_index,
                     &binds[*column_index],
                     buf,
-                );
+                )?;
             }
         }
+        Ok(())
     }
 
     fn write_define_metadata(&self, client: &Client, buf: &mut WriteBuffer) {
@@ -91,7 +92,11 @@ impl ExecuteMessage<'_, '_> {
         }
     }
 
-    fn write_full_execute(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn write_full_execute(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         // determine options and flags to use
         let mut options: u32 = 0;
         let mut exec_flags: u32 = 0;
@@ -250,13 +255,18 @@ impl ExecuteMessage<'_, '_> {
                 .statement
                 .bind_indexes_for_execute(client.max_string_size(), false);
             if !bind_indexes.is_empty() {
-                self.write_bind_params(buf, bind_indexes);
+                self.write_bind_params(buf, bind_indexes)?;
             }
         }
+        Ok(())
     }
 
     /// Writes the re-execute message to the buffer.
-    fn write_reexecute(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn write_reexecute(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         // determine options and flags to use
         let fn_type: u8;
         let mut options_1: u32 = 0;
@@ -283,8 +293,9 @@ impl ExecuteMessage<'_, '_> {
             .statement
             .bind_indexes_for_execute(client.max_string_size(), true);
         if !bind_indexes.is_empty() {
-            self.write_bind_params(buf, bind_indexes);
+            self.write_bind_params(buf, bind_indexes)?;
         }
+        Ok(())
     }
 
     /// Creates a new execute message.
@@ -459,9 +470,13 @@ impl Message for ExecuteMessage<'_, '_> {
         self.data_types_message.is_some() || self.statement.requires_define()
     }
 
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         if let Some(ref data_types_message) = self.data_types_message {
-            data_types_message.serialize(client, buf);
+            data_types_message.serialize(client, buf)
         } else if !self.statement.has_cursor()
             || self.statement.sql().is_empty()
             || self.statement.no_prefetch()
@@ -470,9 +485,9 @@ impl Message for ExecuteMessage<'_, '_> {
             || self.statement.requires_define()
             || self.statement.is_ddl()
         {
-            self.write_full_execute(client, buf);
+            self.write_full_execute(client, buf)
         } else {
-            self.write_reexecute(client, buf);
+            self.write_reexecute(client, buf)
         }
     }
 }

@@ -30,6 +30,7 @@
 
 use crate::client::Client;
 use crate::constants;
+use crate::error::Error;
 use crate::messages::Message;
 use crate::write_buffer::WriteBuffer;
 
@@ -42,7 +43,12 @@ impl RollbackMessage {
 }
 
 impl Message for RollbackMessage {
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_function_header(client, constants::TTC_RPC_ROLLBACK);
+        Ok(())
     }
 }

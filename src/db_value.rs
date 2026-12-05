@@ -777,7 +777,7 @@ macro_rules! impl_traits_for_integers {
                     buf: &mut WriteBuffer,
                     db_type: &'static DbType,
                     write_length: bool,
-                ) {
+                ) -> Result<(), Error> {
                     OracleNumber::from(*self).to_buf(buf, db_type, write_length)
                 }
             }

@@ -181,10 +181,15 @@ impl ToBuf for AssociativeArray {
         buf: &mut WriteBuffer,
         _db_type: &'static crate::DbType,
         _write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         let mut writer = DbObjectWriteBuffer::new();
-        writer.encode_image(&self.db_object_type, &self.data, &self.indices);
+        writer.encode_image(
+            &self.db_object_type,
+            &self.data,
+            &self.indices,
+        )?;
         buf.write_dbobject(&self.db_object_type, writer.buf.get_buf());
+        Ok(())
     }
 }
 
@@ -225,10 +230,10 @@ impl DbObject {
     }
 
     /// Encodes an object after bind validation has succeeded.
-    pub(crate) fn encode(&self) -> WriteBuffer {
+    pub(crate) fn encode(&self) -> Result<WriteBuffer, Error> {
         let mut writer = DbObjectWriteBuffer::new();
-        writer.encode_image(&self.db_object_type, self.data.values(), &[]);
-        writer.buf
+        writer.encode_image(&self.db_object_type, self.data.values(), &[])?;
+        Ok(writer.buf)
     }
 
     /// Creates an object with one NULL value per attribute.
@@ -294,8 +299,9 @@ impl ToBuf for DbObject {
         buf: &mut WriteBuffer,
         _db_type: &'static crate::DbType,
         _write_length: bool,
-    ) {
-        buf.write_dbobject(&self.db_object_type, self.encode().get_buf());
+    ) -> Result<(), Error> {
+        buf.write_dbobject(&self.db_object_type, self.encode()?.get_buf());
+        Ok(())
     }
 }
 
@@ -380,10 +386,11 @@ impl ToBuf for NestedTable {
         buf: &mut WriteBuffer,
         _db_type: &'static crate::DbType,
         _write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         let mut writer = DbObjectWriteBuffer::new();
-        writer.encode_image(&self.db_object_type, &self.data, &[]);
+        writer.encode_image(&self.db_object_type, &self.data, &[])?;
         buf.write_dbobject(&self.db_object_type, writer.buf.get_buf());
+        Ok(())
     }
 }
 
@@ -488,10 +495,11 @@ impl ToBuf for Varray {
         buf: &mut WriteBuffer,
         _db_type: &'static crate::DbType,
         _write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         let mut writer = DbObjectWriteBuffer::new();
-        writer.encode_image(&self.db_object_type, &self.data, &[]);
+        writer.encode_image(&self.db_object_type, &self.data, &[])?;
         buf.write_dbobject(&self.db_object_type, writer.buf.get_buf());
+        Ok(())
     }
 }
 
@@ -580,7 +588,7 @@ impl DbObjectWriteBuffer {
         db_object_type: &DbObjectType,
         values: &DbRow,
         indices: &[i32],
-    ) {
+    ) -> Result<(), Error> {
         if let Some(metadata) = db_object_type.element_metadata() {
             let has_indices = db_object_type.is_associative_array();
             self.buf.write_u8(if has_indices {
@@ -593,15 +601,16 @@ impl DbObjectWriteBuffer {
                 if has_indices {
                     self.buf.write_u32be(indices[position] as u32);
                 }
-                self.encode_value(value, metadata, true);
+                self.encode_value(value, metadata, true)?;
             }
         } else {
             for (value, metadata) in
                 values.iter().zip(db_object_type.attributes())
             {
-                self.encode_value(value, metadata, false);
+                self.encode_value(value, metadata, false)?;
             }
         }
+        Ok(())
     }
 
     /// Encodes a complete image and fills in its total size.
@@ -610,7 +619,7 @@ impl DbObjectWriteBuffer {
         db_object_type: &DbObjectType,
         values: &DbRow,
         indices: &[i32],
-    ) {
+    ) -> Result<(), Error> {
         let start = self.buf.len();
         let is_collection = db_object_type.is_collection();
         // Write the image header: flags, version, and a placeholder for its
@@ -629,9 +638,10 @@ impl DbObjectWriteBuffer {
         if is_collection {
             self.buf.write_bytes(&[1, 1]);
         }
-        self.encode_body(db_object_type, values, indices);
+        self.encode_body(db_object_type, values, indices)?;
         let size = (self.buf.len() - start).try_into().unwrap();
         self.buf.write_u32be_at(size, size_offset);
+        Ok(())
     }
 
     /// Encodes a single attribute or collection element.
@@ -640,7 +650,7 @@ impl DbObjectWriteBuffer {
         value: &Option<DbValue>,
         metadata: &Metadata,
         in_collection: bool,
-    ) {
+    ) -> Result<(), Error> {
         let db_type = metadata.db_type();
         let Some(input) = value else {
             let marker = if metadata
@@ -653,26 +663,31 @@ impl DbObjectWriteBuffer {
                 constants::TTC_NULL_LENGTH_INDICATOR
             };
             self.buf.write_u8(marker);
-            return;
+            return Ok(());
         };
         match input {
             DbValue::String(value) => {
                 let charset = metadata.charset_id();
                 match charset {
                     constants::CHARSET_ID_UTF8 => {
-                        self.write_bytes_with_length(value.as_bytes())
+                        self.write_bytes_with_length(value.as_bytes());
+                        Ok(())
                     }
                     constants::CHARSET_ID_UTF16 => {
                         self.write_bytes_with_length(
                             &crate::utils::string_to_utf16be_bytes(value),
                         );
+                        Ok(())
                     }
                     _ => unreachable!(
                         "bind validation checks object character sets"
                     ),
                 }
             }
-            DbValue::Bytes(value) => self.write_bytes_with_length(value),
+            DbValue::Bytes(value) => {
+                self.write_bytes_with_length(value);
+                Ok(())
+            }
             DbValue::Number(number_value) => {
                 if db_type == crate::DB_TYPE_BINARY_INTEGER {
                     let number = i32::from_db_value(ColumnData::Borrowed(
@@ -685,8 +700,9 @@ impl DbObjectWriteBuffer {
                             .unwrap(),
                     );
                     self.buf.write_u32be(number as u32);
+                    Ok(())
                 } else {
-                    number_value.to_buf(&mut self.buf, db_type, true);
+                    number_value.to_buf(&mut self.buf, db_type, true)
                 }
             }
             DbValue::BinaryFloat(value) => {
@@ -700,6 +716,7 @@ impl DbObjectWriteBuffer {
                     constants::ORA_TYPE_SIZE_BOOLEAN.try_into().unwrap(),
                 );
                 self.buf.write_u32be(u32::from(*value));
+                Ok(())
             }
             DbValue::Timestamp(value) => {
                 value.to_buf(&mut self.buf, db_type, true)
@@ -711,7 +728,8 @@ impl DbObjectWriteBuffer {
                 value.to_buf(&mut self.buf, db_type, true)
             }
             DbValue::Lob(value) => {
-                self.write_bytes_with_length(value.locator())
+                self.write_bytes_with_length(value.locator());
+                Ok(())
             }
             DbValue::DbObject(value) => {
                 if in_collection {
@@ -719,36 +737,30 @@ impl DbObjectWriteBuffer {
                         &value.db_object_type,
                         value.data.values(),
                         &[],
-                    );
+                    )
                 } else {
                     self.encode_body(
                         &value.db_object_type,
                         value.data.values(),
                         &[],
-                    );
+                    )
                 }
             }
-            DbValue::AssociativeArray(value) => {
-                self.write_nested_image(
-                    &value.db_object_type,
-                    &value.data,
-                    &value.indices,
-                );
-            }
-            DbValue::NestedTable(value) => {
-                self.write_nested_image(
-                    &value.db_object_type,
-                    &value.data,
-                    &[],
-                );
-            }
-            DbValue::Varray(value) => {
-                self.write_nested_image(
-                    &value.db_object_type,
-                    &value.data,
-                    &[],
-                );
-            }
+            DbValue::AssociativeArray(value) => self.write_nested_image(
+                &value.db_object_type,
+                &value.data,
+                &value.indices,
+            ),
+            DbValue::NestedTable(value) => self.write_nested_image(
+                &value.db_object_type,
+                &value.data,
+                &[],
+            ),
+            DbValue::Varray(value) => self.write_nested_image(
+                &value.db_object_type,
+                &value.data,
+                &[],
+            ),
             _ => unreachable!("object values are checked when stored"),
         }
     }
@@ -780,10 +792,11 @@ impl DbObjectWriteBuffer {
         db_object_type: &DbObjectType,
         values: &DbRow,
         indices: &[i32],
-    ) {
+    ) -> Result<(), Error> {
         let mut child = Self::new();
-        child.encode_image(db_object_type, values, indices);
+        child.encode_image(db_object_type, values, indices)?;
         self.write_bytes_with_length(child.buf.get_buf());
+        Ok(())
     }
 }
 

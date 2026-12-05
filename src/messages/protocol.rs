@@ -124,11 +124,16 @@ impl Message for ProtocolMessage {
         Ok(())
     }
 
-    fn serialize(&self, _client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        _client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_u8(constants::TTC_MSG_TYPE_PROTOCOL);
         buf.write_u8(6); // protocol message version
         buf.write_u8(0); // "array" terminator
         buf.write_str(constants::DRIVER_NAME);
         buf.write_u8(0); // "NULL" terminator
+        Ok(())
     }
 }

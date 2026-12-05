@@ -62,9 +62,14 @@ impl Message for MarkerMessage {
         constants::PACKET_TYPE_MARKER
     }
 
-    fn serialize(&self, _client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        _client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_u8(1);
         buf.write_u8(0);
         buf.write_u8(self.marker_type);
+        Ok(())
     }
 }

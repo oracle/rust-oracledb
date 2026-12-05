@@ -294,7 +294,7 @@ impl ToBuf for OracleTimestamp {
         buf: &mut WriteBuffer,
         db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         let mut actual_db_type = db_type;
         if db_type == crate::DB_TYPE_TIMESTAMP && self.nanoseconds() == 0 {
             actual_db_type = crate::DB_TYPE_DATE;
@@ -318,6 +318,7 @@ impl ToBuf for OracleTimestamp {
                 buf.write_u8(constants::TZ_MINUTE_OFFSET);
             }
         }
+        Ok(())
     }
 }
 

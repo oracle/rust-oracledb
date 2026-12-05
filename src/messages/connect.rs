@@ -211,7 +211,11 @@ impl Message for ConnectMessage<'_> {
     }
 
     /// Serializes the message.
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         let short_sdu: u16 = {
             if self.sdu > u16::MAX as u32 {
                 u16::MAX
@@ -241,8 +245,9 @@ impl Message for ConnectMessage<'_> {
         buf.write_u32be(0); // connect flags 1
         buf.write_u32be(0); // connect flags 1
         if !self.extended_data_needed() {
-            self.serialize_extended_data(client, buf);
+            self.serialize_extended_data(client, buf)?;
         }
+        Ok(())
     }
 
     /// Serializes the message.
@@ -250,7 +255,8 @@ impl Message for ConnectMessage<'_> {
         &self,
         _client: &Client,
         buf: &mut WriteBuffer,
-    ) {
+    ) -> Result<(), Error> {
         buf.write_bytes(self.connect_data.as_bytes());
+        Ok(())
     }
 }

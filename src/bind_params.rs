@@ -147,7 +147,7 @@ impl BindParameters<'_> {
         column_index: usize,
         bind_info: &BindInfo,
         buf: &mut WriteBuffer,
-    ) {
+    ) -> Result<(), Error> {
         let metadata = bind_info.metadata.as_ref().unwrap();
         match self {
             Self::Slice(params) => params[row_index][column_index].to_buf(
@@ -158,7 +158,7 @@ impl BindParameters<'_> {
             #[cfg(feature = "arrow")]
             Self::Arrow(batch) => {
                 let column = batch.column(column_index);
-                arrow::write_to_buf(column, row_index, metadata, buf);
+                arrow::write_to_buf(column, row_index, metadata, buf)
             }
         }
     }

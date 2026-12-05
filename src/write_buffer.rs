@@ -31,6 +31,7 @@
 use crate::client::Client;
 use crate::constants;
 use crate::db_type::DbType;
+use crate::error::Error;
 
 pub struct WriteBuffer {
     buf: Vec<u8>,
@@ -298,7 +299,7 @@ pub trait ToBuf {
         buf: &mut WriteBuffer,
         db_type: &'static DbType,
         write_length: bool,
-    );
+    ) -> Result<(), Error>;
 }
 
 impl ToBuf for bool {
@@ -307,7 +308,7 @@ impl ToBuf for bool {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if *self {
             if write_length {
                 buf.write_u8(2);
@@ -320,6 +321,7 @@ impl ToBuf for bool {
             }
             buf.write_u8(0);
         }
+        Ok(())
     }
 }
 
@@ -329,7 +331,7 @@ impl ToBuf for f32 {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         let mut conv_buf = self.to_be_bytes();
         if conv_buf[0] & 0x80 == 0 {
             conv_buf[0] |= 0x80;
@@ -343,6 +345,7 @@ impl ToBuf for f32 {
         } else {
             buf.write_bytes(&conv_buf);
         }
+        Ok(())
     }
 }
 
@@ -352,7 +355,7 @@ impl ToBuf for f64 {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         let mut conv_buf = self.to_be_bytes();
         if conv_buf[0] & 0x80 == 0 {
             conv_buf[0] |= 0x80;
@@ -366,6 +369,7 @@ impl ToBuf for f64 {
         } else {
             buf.write_bytes(&conv_buf);
         }
+        Ok(())
     }
 }
 
@@ -375,12 +379,13 @@ impl ToBuf for String {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if write_length {
             buf.write_bytes_with_length(self.as_bytes());
         } else {
             buf.write_bytes(self.as_bytes());
         }
+        Ok(())
     }
 }
 
@@ -390,12 +395,13 @@ impl ToBuf for &str {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if write_length {
             buf.write_bytes_with_length(self.as_bytes());
         } else {
             buf.write_bytes(self.as_bytes());
         }
+        Ok(())
     }
 }
 
@@ -405,12 +411,13 @@ impl ToBuf for Vec<u8> {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if write_length {
             buf.write_bytes_with_length(self);
         } else {
             buf.write_bytes(self);
         }
+        Ok(())
     }
 }
 
@@ -420,12 +427,13 @@ impl ToBuf for &[u8] {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if write_length {
             buf.write_bytes_with_length(self);
         } else {
             buf.write_bytes(self);
         }
+        Ok(())
     }
 }
 
@@ -438,11 +446,11 @@ where
         buf: &mut WriteBuffer,
         db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if let Some(value) = self {
-            <T>::to_buf(value, buf, db_type, write_length);
+            <T>::to_buf(value, buf, db_type, write_length)
         } else {
-            db_type.to_buf(buf, db_type, write_length);
+            db_type.to_buf(buf, db_type, write_length)
         }
     }
 }
@@ -453,7 +461,7 @@ impl ToBuf for &'static DbType {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         _write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         match *self {
             crate::DB_TYPE_BOOLEAN => {
                 buf.write_u8(253);
@@ -473,5 +481,6 @@ impl ToBuf for &'static DbType {
             }
             _ => buf.write_u8(0),
         }
+        Ok(())
     }
 }

@@ -391,13 +391,13 @@ impl ToBuf for OracleNumber {
         buf: &mut WriteBuffer,
         _db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         // when the number of digits is zero, the value is itself zero since
         // all leading and trailing zeros are removed; this is a special case
         if self.num_digits == 0 {
             buf.write_u8(1);
             buf.write_u8(128);
-            return;
+            return Ok(());
         }
 
         // each pair of digits is encoded as a base-100 digit; so if the number
@@ -454,5 +454,6 @@ impl ToBuf for OracleNumber {
         if append_sentinel {
             buf.write_u8(102);
         }
+        Ok(())
     }
 }

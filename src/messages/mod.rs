@@ -288,7 +288,11 @@ pub(crate) trait Message {
 
     /// Serializes the message to the write buffer. All messages must implement
     /// this method.
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer);
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error>;
 
     /// Serializes the message's extended data to the write buffer. Only
     /// messages which require extended data need to implement this.
@@ -296,7 +300,8 @@ pub(crate) trait Message {
         &self,
         _client: &Client,
         _buf: &mut WriteBuffer,
-    ) {
+    ) -> Result<(), Error> {
+        Ok(())
     }
 }
 

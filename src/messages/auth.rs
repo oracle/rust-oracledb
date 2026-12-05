@@ -661,7 +661,11 @@ impl Message for AuthMessage {
         self.phase_one
     }
 
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_function_header(client, self.get_ttc_message_type());
         let user_bytes = client.config().user().unwrap_or_default().as_bytes();
         let has_user = !user_bytes.is_empty();
@@ -678,5 +682,6 @@ impl Message for AuthMessage {
         for pair in self.pairs.iter() {
             self.write_pair(buf, pair);
         }
+        Ok(())
     }
 }

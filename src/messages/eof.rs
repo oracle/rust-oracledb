@@ -30,6 +30,7 @@
 
 use crate::client::Client;
 use crate::constants;
+use crate::error::Error;
 use crate::messages::Message;
 use crate::write_buffer::WriteBuffer;
 
@@ -46,5 +47,11 @@ impl Message for EofMessage {
         constants::TTC_DATA_FLAGS_EOF
     }
 
-    fn serialize(&self, _client: &Client, _buf: &mut WriteBuffer) {}
+    fn serialize(
+        &self,
+        _client: &Client,
+        _buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
 }

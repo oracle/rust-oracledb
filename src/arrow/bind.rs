@@ -194,7 +194,7 @@ pub(crate) fn write_to_buf(
     row_index: usize,
     metadata: &Metadata,
     buf: &mut WriteBuffer,
-) {
+) -> Result<(), Error> {
     let is_null = column.is_null(row_index);
     let value: &dyn ToDbValue = match column.data_type() {
         DataType::Boolean => {
@@ -296,5 +296,5 @@ pub(crate) fn write_to_buf(
         DataType::Null => &None::<OracleNumber>,
         _ => unreachable!("should be handled in column_db_type()"),
     };
-    value.to_buf(buf, metadata.db_type(), true);
+    value.to_buf(buf, metadata.db_type(), true)
 }

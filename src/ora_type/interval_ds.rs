@@ -33,6 +33,7 @@ use std::fmt::Write;
 
 use crate::constants;
 use crate::db_type::DbType;
+use crate::error::Error;
 use crate::read_buffer::FromBuf;
 use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
@@ -126,7 +127,7 @@ impl ToBuf for OracleIntervalDS {
         buf: &mut WriteBuffer,
         db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if write_length {
             buf.write_u8(db_type.buffer_size_factor.try_into().unwrap());
         }
@@ -145,5 +146,6 @@ impl ToBuf for OracleIntervalDS {
         buf.write_u32be(
             (self.nanoseconds() as u32).wrapping_add(constants::DURATION_MID),
         );
+        Ok(())
     }
 }

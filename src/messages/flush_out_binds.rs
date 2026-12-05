@@ -30,13 +30,19 @@
 
 use crate::client::Client;
 use crate::constants;
+use crate::error::Error;
 use crate::messages::Message;
 use crate::write_buffer::WriteBuffer;
 
 pub(crate) struct FlushOutBindsMessage;
 
 impl Message for FlushOutBindsMessage {
-    fn serialize(&self, _client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        _client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_u8(constants::TTC_MSG_TYPE_FLUSH_OUT_BINDS);
+        Ok(())
     }
 }

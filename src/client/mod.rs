@@ -357,7 +357,7 @@ impl Client {
         if message.get_packet_type() == constants::PACKET_TYPE_DATA {
             self.write_piggybacks(buf);
         }
-        message.serialize(self, buf);
+        message.serialize(self, buf)?;
         self.transport.send_packets(
             message.get_packet_type(),
             message.get_packet_flags(),
@@ -366,7 +366,7 @@ impl Client {
         )?;
         if message.extended_data_needed() {
             buf.clear();
-            message.serialize_extended_data(self, buf);
+            message.serialize_extended_data(self, buf)?;
             self.transport.send_packets(
                 constants::PACKET_TYPE_DATA,
                 0,

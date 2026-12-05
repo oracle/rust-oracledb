@@ -32,6 +32,7 @@ use std::fmt;
 
 use crate::constants;
 use crate::db_type::DbType;
+use crate::error::Error;
 use crate::read_buffer::FromBuf;
 use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
@@ -88,7 +89,7 @@ impl ToBuf for OracleIntervalYM {
         buf: &mut WriteBuffer,
         db_type: &'static DbType,
         write_length: bool,
-    ) {
+    ) -> Result<(), Error> {
         if write_length {
             buf.write_u8(db_type.buffer_size_factor.try_into().unwrap());
         }
@@ -98,5 +99,6 @@ impl ToBuf for OracleIntervalYM {
         buf.write_u8(
             (self.months() as u8).wrapping_add(constants::DURATION_OFFSET),
         );
+        Ok(())
     }
 }

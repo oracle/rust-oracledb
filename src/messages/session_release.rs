@@ -31,6 +31,7 @@
 
 use crate::client::Client;
 use crate::constants;
+use crate::error::Error;
 use crate::messages::Message;
 use crate::write_buffer::WriteBuffer;
 
@@ -46,7 +47,11 @@ impl SessionReleaseMessage {
 }
 
 impl Message for SessionReleaseMessage {
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_rpc_header(
             client,
             constants::TTC_MSG_TYPE_ONEWAY_FN,
@@ -55,5 +60,6 @@ impl Message for SessionReleaseMessage {
         buf.write_u8(0); // tag name pointer
         buf.write_u8(0); // tag name length
         buf.write_ub4(self.release_mode);
+        Ok(())
     }
 }

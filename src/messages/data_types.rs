@@ -884,7 +884,11 @@ impl Message for DataTypesMessage {
         Ok(())
     }
 
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_u8(constants::TTC_MSG_TYPE_DATA_TYPES);
         buf.write_u16le(constants::CHARSET_ID_UTF8);
         buf.write_u16le(constants::CHARSET_ID_UTF8);
@@ -892,7 +896,7 @@ impl Message for DataTypesMessage {
         buf.write_bytes_with_length(client.get_compile_caps());
         buf.write_bytes_with_length(client.get_runtime_caps());
         let utc = OracleIntervalDS::default();
-        utc.to_buf(buf, crate::DB_TYPE_INTERVAL_DS, false);
+        utc.to_buf(buf, crate::DB_TYPE_INTERVAL_DS, false)?;
         for entry in DATA_TYPES.iter() {
             buf.write_u16be(entry.0);
             buf.write_u16be(entry.1);
@@ -900,5 +904,6 @@ impl Message for DataTypesMessage {
             buf.write_u16be(0);
         }
         buf.write_u16be(0);
+        Ok(())
     }
 }

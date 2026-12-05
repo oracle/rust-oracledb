@@ -266,7 +266,11 @@ impl Message for LobOpMessage<'_> {
     }
 
     /// Serializes the LOB operation request into the wire buffer.
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_function_header(client, constants::TTC_RPC_LOB_OP);
         buf.write_u8(1); // source pointer
         buf.write_ub4(self.source_locator.len().try_into().unwrap());
@@ -301,5 +305,6 @@ impl Message for LobOpMessage<'_> {
         if self.op.sends_amount() {
             buf.write_ub8(self.op.amount());
         }
+        Ok(())
     }
 }

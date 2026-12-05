@@ -120,17 +120,21 @@ impl Message for FastAuthMessage {
         self.auth_message.post_deserialize(client, resp)
     }
 
-    fn serialize(&self, client: &Client, buf: &mut WriteBuffer) {
+    fn serialize(
+        &self,
+        client: &Client,
+        buf: &mut WriteBuffer,
+    ) -> Result<(), Error> {
         buf.write_u8(constants::TTC_MSG_TYPE_FAST_AUTH);
         buf.write_u8(TTC_FAST_AUTH_VERSION);
         buf.write_u8(TTC_SERVER_CONVERTS_CHARS); // flag 1
         buf.write_u8(0); // flag 2
-        self.protocol_message.serialize(client, buf);
+        self.protocol_message.serialize(client, buf)?;
         buf.write_u16be(0); // server charset (unused)
         buf.write_u8(0); // server charset flag (unused)
         buf.write_u16be(0); // server ncharset (unused)
         buf.write_u8(constants::FAST_AUTH_TTC_FIELD_VERSION);
-        self.data_types_message.serialize(client, buf);
-        self.auth_message.serialize(client, buf);
+        self.data_types_message.serialize(client, buf)?;
+        self.auth_message.serialize(client, buf)
     }
 }
