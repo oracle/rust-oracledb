@@ -68,7 +68,7 @@
 1.  Fixed bug that prevented correct fetching of rows containing LOBs when the
     table is truncated, dropped and recreated or otherwise invalidated
     ([issue 106](https://github.com/oracle/rust-oracledb/issues/106)).
-1.  Upgraded `arrow-array` and `arrow-schema` dependencies to version 60.2.0.
+1.  Updated dependencies to latest released versions.
 
 
 ## rust-oracledb 26.0.0-beta.6 (November 12, 2026)
