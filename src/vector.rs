@@ -102,14 +102,14 @@ impl VectorData {
             VectorStorageFormat::Float32 => {
                 let mut values = Vec::with_capacity(num_elements);
                 for _ in 0..num_elements {
-                    values.push(f32::from_buf(buf.read_bytes(4)?));
+                    values.push(f32::from_buf(&buf.read_bytes(4)?));
                 }
                 Ok(Self::Float32(values))
             }
             VectorStorageFormat::Float64 => {
                 let mut values = Vec::with_capacity(num_elements);
                 for _ in 0..num_elements {
-                    values.push(f64::from_buf(buf.read_bytes(8)?));
+                    values.push(f64::from_buf(&buf.read_bytes(8)?));
                 }
                 Ok(Self::Float64(values))
             }

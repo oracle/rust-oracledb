@@ -227,8 +227,8 @@ impl OsonDecoderFieldNamesSeg {
             } else {
                 buf.read_u16be()? as usize
             };
-            let name = buf.read_utf8(len)?;
-            names.push(name.to_string());
+            let name = buf.read_bytes(len)?.into_string()?;
+            names.push(name);
         }
 
         buf.set_pos(base_data_pos + self.seg_size);
@@ -419,75 +419,75 @@ impl OsonDecoder {
             OSON_TYPE_FALSE => Ok(JsonValue::Boolean(false)),
             OSON_TYPE_DATE | OSON_TYPE_TIMESTAMP7 => {
                 let bytes = buf.read_bytes(constants::ORA_TYPE_SIZE_DATE)?;
-                let value = OracleTimestamp::from_buf(bytes);
+                let value = OracleTimestamp::from_buf(&bytes);
                 Ok(JsonValue::Timestamp(value))
             }
             OSON_TYPE_TIMESTAMP => {
                 let bytes =
                     buf.read_bytes(constants::ORA_TYPE_SIZE_TIMESTAMP)?;
-                let value = OracleTimestamp::from_buf(bytes);
+                let value = OracleTimestamp::from_buf(&bytes);
                 Ok(JsonValue::Timestamp(value))
             }
             OSON_TYPE_TIMESTAMP_TZ => {
                 let bytes =
                     buf.read_bytes(constants::ORA_TYPE_SIZE_TIMESTAMP_TZ)?;
-                let value = OracleTimestamp::from_buf(bytes);
+                let value = OracleTimestamp::from_buf(&bytes);
                 Ok(JsonValue::Timestamp(value))
             }
             OSON_TYPE_BINARY_DOUBLE => {
                 let bytes =
                     buf.read_bytes(constants::ORA_TYPE_SIZE_BINARY_DOUBLE)?;
-                let value = f64::from_buf(bytes);
+                let value = f64::from_buf(&bytes);
                 Ok(JsonValue::BinaryDouble(value))
             }
             OSON_TYPE_BINARY_FLOAT => {
                 let bytes =
                     buf.read_bytes(constants::ORA_TYPE_SIZE_BINARY_FLOAT)?;
-                let value = f32::from_buf(bytes);
+                let value = f32::from_buf(&bytes);
                 Ok(JsonValue::BinaryFloat(value))
             }
             OSON_TYPE_INTERVAL_DS => {
                 let bytes =
                     buf.read_bytes(constants::ORA_TYPE_SIZE_INTERVAL_DS)?;
-                let value = OracleIntervalDS::from_buf(bytes);
+                let value = OracleIntervalDS::from_buf(&bytes);
                 Ok(JsonValue::IntervalDS(value))
             }
             OSON_TYPE_INTERVAL_YM => {
                 let bytes =
                     buf.read_bytes(constants::ORA_TYPE_SIZE_INTERVAL_YM)?;
-                let value = OracleIntervalYM::from_buf(bytes);
+                let value = OracleIntervalYM::from_buf(&bytes);
                 Ok(JsonValue::IntervalYM(value))
             }
             OSON_TYPE_BINARY_LENGTH_UINT16 => {
                 let len = buf.read_u16be()? as usize;
                 let bytes = buf.read_bytes(len)?;
-                Ok(JsonValue::Raw(bytes.to_vec()))
+                Ok(JsonValue::Raw(bytes.into_vec()))
             }
             OSON_TYPE_BINARY_LENGTH_UINT32 => {
                 let len = buf.read_u32be()? as usize;
                 let bytes = buf.read_bytes(len)?;
-                Ok(JsonValue::Raw(bytes.to_vec()))
+                Ok(JsonValue::Raw(bytes.into_vec()))
             }
             OSON_TYPE_NUMBER_LENGTH_UINT8 => {
                 let len = buf.read_u8()? as usize;
                 let bytes = buf.read_bytes(len)?;
-                let value = OracleNumber::from_buf(bytes);
+                let value = OracleNumber::from_buf(&bytes);
                 Ok(JsonValue::Number(value))
             }
             OSON_TYPE_STRING_LENGTH_UINT8 => {
                 let len = buf.read_u8()? as usize;
-                let value = buf.read_utf8(len)?;
-                Ok(JsonValue::String(value.to_string()))
+                let value = buf.read_bytes(len)?.into_string()?;
+                Ok(JsonValue::String(value))
             }
             OSON_TYPE_STRING_LENGTH_UINT16 => {
                 let len = buf.read_u16be()? as usize;
-                let value = buf.read_utf8(len)?;
-                Ok(JsonValue::String(value.to_string()))
+                let value = buf.read_bytes(len)?.into_string()?;
+                Ok(JsonValue::String(value))
             }
             OSON_TYPE_STRING_LENGTH_UINT32 => {
                 let len = buf.read_u32be()? as usize;
-                let value = buf.read_utf8(len)?;
-                Ok(JsonValue::String(value.to_string()))
+                let value = buf.read_bytes(len)?.into_string()?;
+                Ok(JsonValue::String(value))
             }
             OSON_TYPE_EXTENDED => {
                 let subtype = buf.read_u8()?;
@@ -495,7 +495,7 @@ impl OsonDecoder {
                     OSON_TYPE_VECTOR => {
                         let len = buf.read_u32be()? as usize;
                         let raw = buf.read_bytes(len)?;
-                        let mut sub = ReadBuffer::from_bytes(raw);
+                        let mut sub = ReadBuffer::new(&raw);
                         let vector = Vector::from_buf_fallible(&mut sub)?;
                         Ok(JsonValue::Vector(vector))
                     }
@@ -504,19 +504,19 @@ impl OsonDecoder {
             }
             0x00 => Ok(JsonValue::String(String::new())),
             0x01..=0x1f => {
-                let value = buf.read_utf8(node_type.into())?;
-                Ok(JsonValue::String(value.to_string()))
+                let value = buf.read_bytes(node_type.into())?.into_string()?;
+                Ok(JsonValue::String(value))
             }
             0x20..=0x2f | 0x60..=0x6f => {
                 let num_bytes = ((node_type & 0x0f) + 1) as usize;
                 let bytes = buf.read_bytes(num_bytes)?;
-                let value = OracleNumber::from_buf(bytes);
+                let value = OracleNumber::from_buf(&bytes);
                 Ok(JsonValue::Number(value))
             }
             0x40..=0x5f => {
                 let num_bytes = (node_type & 0x0f) as usize;
                 let bytes = buf.read_bytes(num_bytes)?;
-                let value = OracleNumber::from_buf(bytes);
+                let value = OracleNumber::from_buf(&bytes);
                 Ok(JsonValue::Number(value))
             }
             _ => Err(Error::unsupported_oson_node_type(node_type)),

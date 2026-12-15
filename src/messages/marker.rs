@@ -34,6 +34,7 @@ use crate::error::Error;
 use crate::messages::Message;
 use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
+use crate::row_sink::RowSink;
 use crate::write_buffer::WriteBuffer;
 
 pub struct MarkerMessage {
@@ -52,6 +53,7 @@ impl Message for MarkerMessage {
         _client: &Client,
         _resp: &mut Response,
         buf: &mut ReadBuffer,
+        _row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
         buf.read_bytes(2)?;
         self.marker_type = buf.read_u8()?;

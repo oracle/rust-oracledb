@@ -38,6 +38,7 @@ use crate::error::Error;
 use crate::messages::Message;
 use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
+use crate::row_sink::RowSink;
 use crate::write_buffer::WriteBuffer;
 
 // Global Service Options
@@ -121,7 +122,7 @@ impl ConnectMessage<'_> {
         let mut error_num: usize = 0;
         let message_len = buf.read_u16be()? as usize;
         if message_len > 0 {
-            let message = buf.read_utf8(message_len)?;
+            let message = buf.read_bytes(message_len)?.into_string()?;
             if let Some(start_pos) = message.find("(ERR=")
                 && let Some(end_pos) = message[start_pos..].find(")")
             {
@@ -164,6 +165,7 @@ impl Message for ConnectMessage<'_> {
         _client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        _row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
         self.accepted = false;
         self.tls_renegotiation_needed = false;
@@ -184,8 +186,8 @@ impl Message for ConnectMessage<'_> {
             }
             constants::PACKET_TYPE_DATA => {
                 self.redirect_data = Some(
-                    buf.read_utf8(self.redirect_data_len as usize)?
-                        .to_string(),
+                    buf.read_bytes(self.redirect_data_len as usize)?
+                        .into_string()?,
                 );
             }
             packet_type => {

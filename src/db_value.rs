@@ -33,7 +33,6 @@ use std::sync::Arc;
 
 use crate::client::Client;
 use crate::client::ClientRef;
-use crate::constants;
 use crate::cursor::Cursor;
 use crate::db_object::AssociativeArray;
 use crate::db_object::DbObject;
@@ -51,15 +50,17 @@ use crate::ora_type::OracleIntervalDS;
 use crate::ora_type::OracleIntervalYM;
 use crate::ora_type::OracleNumber;
 use crate::ora_type::OracleTimestamp;
+use crate::read_buffer::FromBuf;
+use crate::read_buffer::FromBufFallible;
 use crate::read_buffer::ReadBuffer;
-use crate::response::Response;
 use crate::row::ColumnData;
 use crate::row::DbRow;
 use crate::rowid::Rowid;
+use crate::rowid::convert_logical_rowid;
 use crate::statement::CachedStatement;
 use crate::statement::Statement;
-use crate::utils;
 use crate::vector::Vector;
+use crate::wire_value::WireValue;
 use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
 
@@ -119,9 +120,13 @@ impl PendingDbValue {
                     Err(Error::unsupported_db_type(metadata.db_type()))
                 }
             }
-            Self::Cursor(statement) => Ok(DbValue::Cursor(Box::new(
-                Cursor::new(Statement::new(client_ref.clone(), statement)),
-            ))),
+            Self::Cursor(statement) => {
+                let cursor = Cursor::new(Statement::new(
+                    client_ref.clone(),
+                    statement,
+                ))?;
+                Ok(DbValue::Cursor(Box::new(cursor)))
+            }
             Self::Lob(data) => Ok(DbValue::Lob(Lob::new(
                 client_ref.clone(),
                 metadata.db_type(),
@@ -132,197 +137,88 @@ impl PendingDbValue {
 }
 
 impl DbValue {
-    fn array_from_response(
-        resp: &mut Response,
-        buf: &mut ReadBuffer,
+    /// Transforms a wire value into an owned value suitable for further
+    /// transformation or direct use by applications.
+    pub(crate) fn from_wire_value(
+        wire_value: WireValue,
         client: &Client,
-        statement: &CachedStatement,
-        db_type: &'static DbType,
-    ) -> Result<Option<DbValue>, Error> {
-        let num_elements = buf.read_ub4()? as usize;
-        let mut array: Vec<Option<DbValue>> = Vec::with_capacity(num_elements);
-        for _ in 0..num_elements {
-            array.push(DbValue::scalar_from_response(
-                resp, buf, client, statement, db_type, false,
-            )?);
-        }
-        Ok(Some(DbValue::Array(DbRow::new(array))))
-    }
-
-    fn scalar_from_response(
-        resp: &mut Response,
-        buf: &mut ReadBuffer,
-        client: &Client,
-        statement: &CachedStatement,
-        db_type: &'static DbType,
-        in_fetch: bool,
-    ) -> Result<Option<DbValue>, Error> {
-        let mut value = match db_type.ora_type_num {
-            constants::ORA_TYPE_NUM_BINARY_DOUBLE => {
-                Ok(buf.read_value::<f64>()?.map(DbValue::BinaryDouble))
+        metadata: &Metadata,
+    ) -> Result<Self, Error> {
+        match wire_value {
+            WireValue::Array(array) => {
+                let values: Vec<Option<Self>> = array
+                    .into_iter()
+                    .map(|v| Self::from_wire_value_opt(v, client, metadata))
+                    .collect::<Result<_, _>>()?;
+                Ok(Self::Array(DbRow::new(values)))
             }
-            constants::ORA_TYPE_NUM_VECTOR => {
-                Ok(buf.read_value_lob::<Vector>()?.map(DbValue::Vector))
+            WireValue::BinaryDouble(v) => Ok(Self::BinaryDouble(v)),
+            WireValue::BinaryFloat(v) => Ok(Self::BinaryFloat(v)),
+            WireValue::Boolean(v) => Ok(Self::Boolean(v)),
+            WireValue::Bytes(v) => Ok(Self::Bytes(v.to_vec())),
+            WireValue::IntervalDS(v) => {
+                Ok(Self::IntervalDS(OracleIntervalDS::from_buf(&v)))
             }
-            constants::ORA_TYPE_NUM_BINARY_FLOAT => {
-                Ok(buf.read_value::<f32>()?.map(DbValue::BinaryFloat))
+            WireValue::IntervalYM(v) => {
+                Ok(Self::IntervalYM(OracleIntervalYM::from_buf(&v)))
             }
-            constants::ORA_TYPE_NUM_BOOLEAN => {
-                Ok(buf.read_value::<bool>()?.map(DbValue::Boolean))
+            WireValue::Json(v) => {
+                let mut buf = ReadBuffer::new(&v);
+                Ok(Self::Json(JsonValue::from_buf_fallible(&mut buf)?))
             }
-            constants::ORA_TYPE_NUM_DATE
-            | constants::ORA_TYPE_NUM_TIMESTAMP
-            | constants::ORA_TYPE_NUM_TIMESTAMP_TZ => Ok(buf
-                .read_value::<OracleTimestamp>()?
-                .map(DbValue::Timestamp)),
-            constants::ORA_TYPE_NUM_TIMESTAMP_LTZ => {
-                if let Some(mut value) = buf.read_value::<OracleTimestamp>()? {
+            WireValue::NationalText(v) => {
+                Ok(Self::String(v.to_string_from_utf16()?))
+            }
+            WireValue::Number(v) => {
+                Ok(Self::Number(OracleNumber::from_buf(&v)))
+            }
+            WireValue::Rowid(v) => Ok(Self::String(v.to_string())),
+            WireValue::Text(v) => {
+                Ok(Self::String(String::from_utf8(v.into_vec())?))
+            }
+            WireValue::Timestamp(v) => {
+                let mut value = OracleTimestamp::from_buf(&v);
+                if metadata.db_type() == crate::DB_TYPE_TIMESTAMP_LTZ {
                     value.adjust_timestamp_ltz_to_utc(
                         client.db_timezone_offset()?,
                     )?;
-                    Ok(Some(DbValue::Timestamp(value)))
+                }
+                Ok(Self::Timestamp(value))
+            }
+            WireValue::Urowid(v) => {
+                let mut buf = ReadBuffer::new(&v);
+                if buf.read_u8()? == 1 {
+                    Ok(Self::String(Rowid::from_buf(&mut buf)?.to_string()))
                 } else {
-                    Ok(None)
+                    Ok(Self::String(convert_logical_rowid(&v[1..])))
                 }
             }
-            constants::ORA_TYPE_NUM_INTERVAL_DS => Ok(buf
-                .read_value::<OracleIntervalDS>()?
-                .map(DbValue::IntervalDS)),
-            constants::ORA_TYPE_NUM_INTERVAL_YM => Ok(buf
-                .read_value::<OracleIntervalYM>()?
-                .map(DbValue::IntervalYM)),
-            constants::ORA_TYPE_NUM_BINARY_INTEGER
-            | constants::ORA_TYPE_NUM_NUMBER => {
-                Ok(buf.read_value::<OracleNumber>()?.map(DbValue::Number))
+            WireValue::Vector(v) => {
+                let mut buf = ReadBuffer::new(&v);
+                Ok(Self::Vector(Vector::from_buf_fallible(&mut buf)?))
             }
-            constants::ORA_TYPE_NUM_CHAR
-            | constants::ORA_TYPE_NUM_LONG
-            | constants::ORA_TYPE_NUM_VARCHAR => {
-                let bytes = buf.read_bytes_with_length()?;
-                if bytes.is_empty() {
-                    Ok(None)
-                } else if db_type.csfrm == constants::CS_FORM_NCHAR {
-                    let value = utils::utf16be_bytes_to_string(&bytes)?;
-                    Ok(Some(DbValue::String(value)))
-                } else {
-                    let value = String::from_utf8(bytes.into_owned())?;
-                    Ok(Some(DbValue::String(value)))
-                }
-            }
-            constants::ORA_TYPE_NUM_RAW | constants::ORA_TYPE_NUM_LONG_RAW => {
-                let bytes = buf.read_bytes_with_length()?;
-                if bytes.is_empty() {
-                    Ok(None)
-                } else {
-                    Ok(Some(DbValue::Bytes(bytes.into_owned())))
-                }
-            }
-            constants::ORA_TYPE_NUM_ROWID => match buf.read_short_length()? {
-                0 => Ok(None),
-                _ => Ok(Some(DbValue::Rowid(Rowid::deserialize(buf)?))),
-            },
-            constants::ORA_TYPE_NUM_UROWID => {
-                if in_fetch {
-                    Ok(resp.deserialize_urowid(buf)?.map(DbValue::String))
-                } else {
-                    Ok(Some(DbValue::String(
-                        buf.read_utf8_with_length()?.into(),
-                    )))
-                }
-            }
-            constants::ORA_TYPE_NUM_JSON => {
-                Ok(buf.read_value_lob::<JsonValue>()?.map(DbValue::Json))
-            }
-            constants::ORA_TYPE_NUM_CLOB
-            | constants::ORA_TYPE_NUM_BLOB
-            | constants::ORA_TYPE_NUM_BFILE => {
-                let data = PendingLobData::from_buf(buf, db_type)?;
-                resp.add_pending_db_value(data.map(PendingDbValue::Lob));
-                Ok(None)
-            }
-            constants::ORA_TYPE_NUM_CURSOR => {
-                let statement = CachedStatement::from_cursor_response(
-                    resp,
-                    buf,
-                    client,
-                    in_fetch,
-                    statement.options(),
-                )?;
-                resp.add_pending_db_value(Some(PendingDbValue::Cursor(
-                    statement,
-                )));
-                Ok(None)
-            }
-            constants::ORA_TYPE_NUM_OBJECT => {
-                let object = PendingDbObject::from_buf(buf)?;
-                resp.add_pending_db_value(
-                    object.map(PendingDbValue::DbObject),
+            value => {
+                let message = format!(
+                    "transformation from wire value {}",
+                    value.type_name()
                 );
-                Ok(None)
+                Err(Error::internal_error(message))
             }
-            _ => Err(Error::unsupported_db_type(db_type)),
-        }?;
-        if !in_fetch {
-            let max_num_bytes = buf.read_sb4()? as isize;
-            if max_num_bytes < 0
-                && db_type.ora_type_num == constants::ORA_TYPE_NUM_BOOLEAN
-            {
-                value = None;
-            } else if max_num_bytes != 0
-                && let Some(ref internal_value) = value
-            {
-                let actual_num_bytes = match internal_value {
-                    DbValue::String(v) => v.len(),
-                    DbValue::Bytes(v) => v.len(),
-                    _ => 0,
-                };
-                return Err(Error::column_truncated(
-                    actual_num_bytes,
-                    max_num_bytes as usize,
-                ));
-            }
-        } else if db_type.ora_type_num == constants::ORA_TYPE_NUM_LONG
-            || db_type.ora_type_num == constants::ORA_TYPE_NUM_LONG_RAW
-        {
-            let _null_indicator = buf.read_sb4()?;
-            let _return_code = buf.read_ub4()?;
         }
-        Ok(value)
     }
 
-    /// Creates a database value from the response.
-    pub(crate) fn from_response(
-        resp: &mut Response,
-        buf: &mut ReadBuffer,
+    /// Transforms a wire value into an owned value (or None for null) suitable
+    /// for further transformation or direct use by applications.
+    pub(crate) fn from_wire_value_opt(
+        wire_value: WireValue,
         client: &Client,
-        statement: &CachedStatement,
         metadata: &Metadata,
-        in_fetch: bool,
-        column_num: usize,
-    ) -> Result<Option<DbValue>, Error> {
-        if in_fetch && metadata.is_null_by_describe() {
-            return Ok(None);
-        } else if resp.is_duplicate_data(column_num) {
-            let last_row = resp.get_last_row_fetched();
-            return Ok(last_row.clone_column(column_num));
-        }
-        if metadata.is_array() {
-            DbValue::array_from_response(
-                resp,
-                buf,
-                client,
-                statement,
-                metadata.db_type(),
-            )
-        } else {
-            DbValue::scalar_from_response(
-                resp,
-                buf,
-                client,
-                statement,
-                metadata.db_type(),
-                in_fetch,
-            )
+    ) -> Result<Option<Self>, Error> {
+        match wire_value {
+            WireValue::Null => Ok(None),
+            _ => {
+                Ok(Some(Self::from_wire_value(wire_value, client, metadata)?))
+            }
         }
     }
 

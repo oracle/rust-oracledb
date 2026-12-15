@@ -72,7 +72,7 @@ impl<'sql> StatementBuilder<'sql> {
             self.client_ref.lock()?.get_statement(
                 self.sql,
                 self.cache_statement,
-                &self.options,
+                self.options,
             )?
         };
         Ok(Statement::new(self.client_ref, statement))

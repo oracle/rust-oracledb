@@ -8,6 +8,8 @@
     track of successfully decoded TTC messages
     ([issue 73](https://github.com/oracle/rust-oracledb/issues/73) and
     [issue 89](https://github.com/oracle/rust-oracledb/issues/89)).
+1.  Improved performance of fetching data into Arrow arrays
+    ([issue 85](https://github.com/oracle/rust-oracledb/issues/85)).
 1.  Added [PoolConfig::set_proxy_user()](crate::PoolConfig::set_proxy_user())
     and improved documentation for
     [Config::set_credentials()](crate::Config::set_credentials()) as

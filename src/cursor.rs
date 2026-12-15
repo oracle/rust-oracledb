@@ -30,14 +30,15 @@
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::Arc;
 
+use crate::bind_params::BindParameters;
+use crate::client::Client;
 use crate::error::Error;
 use crate::metadata::Metadata;
 use crate::response::Response;
-use crate::row::DbRow;
 use crate::row::Row;
-use crate::statement::CachedStatement;
+use crate::row_sink::DefaultRowSink;
+use crate::row_sink::RowSink;
 use crate::statement::Statement;
 
 /// Represents a set of rows retrieved from the database by calling
@@ -46,60 +47,70 @@ use crate::statement::Statement;
 /// implements the Iterator trait.
 pub struct Cursor {
     statement: Statement,
-    column_info: Arc<Vec<Metadata>>,
-    rows: VecDeque<DbRow>,
-    last_row: Option<DbRow>,
+    row_sink: DefaultRowSink,
+    rows: VecDeque<Row>,
     end_of_fetch: bool,
 }
 
 impl Cursor {
-    /// Fetches more rows from the database.
+    /// Fetches more rows from the database. If a row processor was not set
+    /// previously, that implies this is a REF cursor and must first be
+    /// executed. That initial execute may or may not produce rows.
     fn get_more_rows(&mut self) -> Result<(), Error> {
-        let last_row = self.last_row.take();
-        let response = self.statement.fetch(last_row)?;
-        self.set_from_response(response);
-        Ok(())
+        let response = self.statement.fetch(&mut self.row_sink)?;
+        self.set_from_response(response)
     }
 
     /// Sets the state of the cursor from the database response.
-    fn set_from_response(&mut self, mut response: Response) {
+    fn set_from_response(&mut self, response: Response) -> Result<(), Error> {
         self.end_of_fetch = response.is_end_of_fetch();
-        if let Some(rows) = response.take_rows() {
-            self.rows = rows.into();
-        } else {
-            self.rows.clear();
-        }
+        self.rows = self
+            .row_sink
+            .take_rows(self.statement.client_ref(), self.end_of_fetch)?
+            .into();
+        Ok(())
     }
 
-    /// Transfers the statement for internal fetching, discarding buffered
-    /// rows.
-    pub(crate) fn into_cached_statement(self) -> CachedStatement {
-        self.statement.into_cached_statement()
+    /// Executes the statement associated with the cursor and processes the
+    /// rows returned in the prefetch.
+    pub(crate) fn execute(
+        &mut self,
+        params: BindParameters,
+    ) -> Result<(), Error> {
+        let response = self.statement.get_execute_response(
+            params,
+            &mut self.row_sink,
+            false,
+        )?;
+        self.set_from_response(response)
+    }
+
+    /// Fetches all rows from the cursor and returns them. This is only used
+    /// internally.
+    pub(crate) fn fetch_all_rows(
+        &mut self,
+        client: &mut Client,
+    ) -> Result<Vec<Row>, Error> {
+        self.statement.fetch_all_rows(client, &mut self.row_sink)
     }
 
     /// Creates a new cursor.
-    pub(crate) fn new(statement: Statement) -> Self {
-        let metadata = statement.out_metadata().to_vec();
-        Self {
-            statement,
-            column_info: Arc::new(metadata),
-            rows: VecDeque::<DbRow>::new(),
-            last_row: None,
-            end_of_fetch: false,
+    pub(crate) fn new(statement: Statement) -> Result<Self, Error> {
+        let mut row_sink = DefaultRowSink::new();
+        if statement.sql().is_empty() {
+            row_sink.set_metadata(statement.out_metadata())?;
         }
+        Ok(Self {
+            statement,
+            row_sink,
+            rows: VecDeque::new(),
+            end_of_fetch: false,
+        })
     }
 
-    /// Sets the state of the cursor from the initial database response.
-    pub(crate) fn set_from_initial_response(&mut self, response: Response) {
-        self.rows.clear();
-        self.last_row = None;
-        self.set_from_response(response);
-    }
-
-    /// Returns the columns associated with the cursor. If the cursor does not
-    /// reference a query, the returned slice will be empty.
+    /// Returns the metadata of the columns associated with the cursor.
     pub fn columns(&self) -> &[Metadata] {
-        &self.column_info
+        self.row_sink.get_metadata()
     }
 
     /// Returns the sql associated with the cursor.
@@ -116,15 +127,9 @@ impl Iterator for Cursor {
             && !self.end_of_fetch
             && let Err(e) = self.get_more_rows()
         {
-            return Some(Err(e));
-        }
-        if let Some(row) = self.rows.pop_front() {
-            if self.rows.is_empty() {
-                self.last_row = Some(row.clone());
-            }
-            Some(Ok(Row::new(&self.column_info, row)))
+            Some(Err(e))
         } else {
-            None
+            self.rows.pop_front().map(Ok)
         }
     }
 }

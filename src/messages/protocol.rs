@@ -37,6 +37,7 @@ use crate::error::Error;
 use crate::messages::Message;
 use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
+use crate::row_sink::RowSink;
 use crate::write_buffer::WriteBuffer;
 
 pub struct ProtocolMessage {
@@ -73,6 +74,7 @@ impl Message for ProtocolMessage {
         _client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        _row_sink: &mut impl RowSink,
         message_type: u8,
     ) -> Result<(), Error> {
         if message_type != constants::TTC_MSG_TYPE_PROTOCOL {
@@ -94,8 +96,8 @@ impl Message for ProtocolMessage {
         buf.read_bytes(offset1 + offset2 + 2)?;
         self.ncharset_id = buf.read_u16be()?;
         buf.read_bytes(fdo_len - offset1 - offset2 - 11)?;
-        self.server_compile_caps = buf.read_bytes_with_length()?.into();
-        self.server_runtime_caps = buf.read_bytes_with_length()?.into();
+        self.server_compile_caps = buf.read_bytes_with_length()?.into_vec();
+        self.server_runtime_caps = buf.read_bytes_with_length()?.into_vec();
         Ok(())
     }
 
@@ -113,6 +115,7 @@ impl Message for ProtocolMessage {
         &mut self,
         client: &mut Client,
         _resp: &mut Response,
+        _row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
         client.set_charset_ids(self.charset_id, self.ncharset_id);
         if !self.server_compile_caps.is_empty() {

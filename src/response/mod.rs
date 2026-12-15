@@ -33,18 +33,15 @@ mod error_info;
 mod session_info;
 
 use crate::client::Client;
-use crate::client::ClientRef;
 use crate::constants;
-use crate::db_value::DbValue;
 use crate::db_value::PendingDbValue;
 use crate::error::Error;
-use crate::metadata::Metadata;
 use crate::packet::Packet;
 use crate::read_buffer::ReadBuffer;
 use crate::row::DbRow;
-use crate::rowid::Rowid;
-use crate::rowid::convert_logical_rowid;
+use crate::row_sink::RowSink;
 use crate::statement::CachedStatement;
+use crate::wire_value::WireValue;
 
 pub use error_info::DbError;
 use error_info::ErrorInfo;
@@ -61,7 +58,6 @@ pub(crate) struct Response {
     warning: Option<String>,
     rows: Option<Vec<DbRow>>,
     pending_values: Vec<Option<PendingDbValue>>,
-    prev_fetch_last_row: Option<DbRow>,
     bit_vector: Option<Vec<u8>>,
     num_columns: usize,
     call_status: u32,
@@ -71,28 +67,6 @@ pub(crate) struct Response {
 }
 
 impl Response {
-    /// Resolves object types in the supplied statement and pending REF cursors.
-    fn resolve_db_object_types(
-        &mut self,
-        client: &mut Client,
-        client_ref: &ClientRef,
-        statement: &mut CachedStatement,
-    ) -> Result<(), Error> {
-        let cursors =
-            self.pending_values.iter_mut().filter_map(|value| match value {
-                Some(PendingDbValue::Cursor(statement)) => Some(statement),
-                _ => None,
-            });
-        for statement in std::iter::once(statement).chain(cursors) {
-            for metadata in statement.out_metadata_mut() {
-                metadata.resolve_db_object_type(|identity| {
-                    client.get_type(client_ref, &identity.lookup_name())
-                })?;
-            }
-        }
-        Ok(())
-    }
-
     /// Takes database error information associated with the response and
     /// transfers ownership of it to the caller.
     fn take_db_error(&mut self) -> Option<DbError> {
@@ -101,25 +75,12 @@ impl Response {
 
     /// Adds a packet to the response. The packet lengths are retained solely
     /// for determining the location of a deserialization failure.
-    pub(crate) fn add_packet(
-        &mut self,
-        packet: &Packet,
-        buf: &mut ReadBuffer,
-    ) {
-        buf.add_bytes(packet.data());
+    pub(crate) fn add_packet(&mut self, packet: &Packet) {
         if self.packet_lengths.is_empty() {
             self.packet_type = packet.packet_type();
             self.packet_flags = packet.packet_flags();
         }
         self.packet_lengths.push(packet.data().len());
-    }
-
-    /// Records one pending value position while deserializing rows.
-    pub(crate) fn add_pending_db_value(
-        &mut self,
-        value: Option<PendingDbValue>,
-    ) {
-        self.pending_values.push(value);
     }
 
     /// Returns the call status of the response.
@@ -162,15 +123,6 @@ impl Response {
         }
     }
 
-    /// Cleans up any pending values. This method is called when an error takes
-    /// place during deserialization and the response cannot be returned for
-    /// further processing.
-    pub(crate) fn cleanup_pending_values(&mut self, client: &mut Client) {
-        for value in self.pending_values.drain(..).flatten() {
-            value.cleanup(client);
-        }
-    }
-
     /// Returns the current location in the response.
     pub(crate) fn current_location(
         &self,
@@ -201,7 +153,7 @@ impl Response {
         if !self.num_columns.is_multiple_of(8) {
             num_bytes += 1;
         }
-        self.bit_vector = Some(buf.read_bytes(num_bytes)?.into());
+        self.bit_vector = Some(buf.read_bytes(num_bytes)?.into_vec());
         Ok(())
     }
 
@@ -210,23 +162,36 @@ impl Response {
         buf: &mut ReadBuffer,
         client: &Client,
         statement: &CachedStatement,
+        row_sink: &mut impl RowSink,
         in_fetch: bool,
     ) -> Result<(), Error> {
-        let metadata = statement.out_metadata();
-        let mut column_values: Vec<Option<DbValue>> =
-            Vec::with_capacity(metadata.len());
+        let mut row_values = row_sink.take_row_data_buffer();
         for (i, metadata) in statement.out_metadata().iter().enumerate() {
-            let value = DbValue::from_response(
-                self, buf, client, statement, metadata, in_fetch, i,
-            )?;
-            column_values.push(value);
+            let value = if in_fetch && metadata.is_null_by_describe() {
+                WireValue::Null
+            } else if self.is_duplicate_data(i) {
+                WireValue::Duplicated
+            } else if metadata.is_array() {
+                WireValue::array_from_response(
+                    buf,
+                    client,
+                    metadata.db_type(),
+                    row_sink,
+                    in_fetch,
+                )?
+            } else {
+                WireValue::scalar_from_response(
+                    buf,
+                    client,
+                    metadata.db_type(),
+                    row_sink,
+                    in_fetch,
+                )?
+            };
+            row_values.push(value);
         }
-        let db_row = DbRow::new(column_values);
-        if let Some(rows) = self.rows.as_mut() {
-            rows.push(db_row);
-        } else {
-            self.rows = Some(vec![db_row]);
-        }
+        row_sink.process_row(client, &mut row_values)?;
+        row_sink.put_row_data_buffer(row_values);
         Ok(())
     }
 
@@ -295,24 +260,6 @@ impl Response {
         Ok(())
     }
 
-    /// Deserializes a universal rowid from the buffer.
-    pub(crate) fn deserialize_urowid(
-        &mut self,
-        buf: &mut ReadBuffer,
-    ) -> Result<Option<String>, Error> {
-        if buf.read_bytes_with_length()?.is_empty() {
-            Ok(None)
-        } else {
-            let mut buf =
-                ReadBuffer::from_bytes(&buf.read_bytes_with_length()?);
-            if buf.read_u8()? == 1 {
-                Ok(Some(Rowid::from_buf(&mut buf)?.to_string()))
-            } else {
-                Ok(Some(convert_logical_rowid(buf.read_remaining_bytes())))
-            }
-        }
-    }
-
     pub(crate) fn deserialize_warning(
         &mut self,
         buf: &mut ReadBuffer,
@@ -321,54 +268,8 @@ impl Response {
         let num_bytes = buf.read_ub2()?;
         let _flags = buf.read_ub2()?;
         if error_num != 0 && num_bytes > 0 {
-            let message = buf.read_utf8_with_length()?;
+            let message = buf.read_bytes_with_length()?.into_string()?;
             self.warning = Some(message.trim_end().to_string());
-        }
-        Ok(())
-    }
-
-    /// Attaches resolved object metadata and finalizes LOB and cursor handles.
-    pub(crate) fn complete_values(
-        &mut self,
-        client: &mut Client,
-        client_ref: &ClientRef,
-        statement: &mut CachedStatement,
-    ) -> Result<(), Error> {
-        self.resolve_db_object_types(client, client_ref, statement)
-            .and_then(|_| {
-                self.finalize_rows(client_ref, statement.out_metadata())
-            })
-            .inspect_err(|_| self.cleanup_pending_values(client))
-    }
-
-    /// Finalizes pending objects, LOBs and cursors after type discovery.
-    fn finalize_rows(
-        &mut self,
-        client_ref: &ClientRef,
-        metadata: &[Metadata],
-    ) -> Result<(), Error> {
-        let values = std::mem::take(&mut self.pending_values);
-        if !values.is_empty() {
-            let column_nums: Vec<usize> = metadata
-                .iter()
-                .enumerate()
-                .filter_map(|(column_num, metadata)| {
-                    metadata.should_defer_value().then_some(column_num)
-                })
-                .collect();
-            let mut values = values.into_iter();
-            for row in self.rows.as_mut().unwrap() {
-                for column_num in &column_nums {
-                    if let Some(data) = values.next().unwrap() {
-                        row.finalize_column(
-                            *column_num,
-                            client_ref,
-                            data,
-                            &metadata[*column_num],
-                        )?;
-                    }
-                }
-            }
         }
         Ok(())
     }
@@ -381,15 +282,6 @@ impl Response {
     /// Returns whether or not the response requires out binds to be flushed.
     pub(crate) fn get_flush_out_binds(&self) -> bool {
         self.flush_out_binds
-    }
-
-    /// Returns the last row that was fetched.
-    pub(crate) fn get_last_row_fetched(&self) -> &DbRow {
-        if let Some(rows) = self.rows.as_ref() {
-            rows.last().unwrap()
-        } else {
-            self.prev_fetch_last_row.as_ref().unwrap()
-        }
     }
 
     /// Returns the packet flags of the first packet of the response.
@@ -437,7 +329,6 @@ impl Response {
             warning: None,
             rows: None,
             pending_values: Vec::new(),
-            prev_fetch_last_row: None,
             bit_vector: None,
             num_columns: 0,
             call_status: 0,
@@ -453,15 +344,15 @@ impl Response {
         num_pairs: u16,
     ) -> Result<(), Error> {
         for _ in 0..num_pairs {
-            let text_value = buf.read_utf8_with_double_length()?.to_string();
+            let text_value = buf.read_bytes_with_double_length()?;
             let _binary_value = buf.read_bytes_with_double_length()?;
             let keyword_num = buf.read_ub2()?;
             match keyword_num {
                 constants::TTC_KEYWORD_NUM_CURRENT_SCHEMA => {
-                    self.current_schema = Some(text_value);
+                    self.current_schema = Some(text_value.into_string()?);
                 }
                 constants::TTC_KEYWORD_NUM_EDITION => {
-                    self.edition = Some(text_value);
+                    self.edition = Some(text_value.into_string()?);
                 }
                 _ => {}
             }
@@ -478,7 +369,7 @@ impl Response {
             self.bit_vector = None;
         } else {
             let bit_vector = buf.read_bytes_with_length()?;
-            self.bit_vector = Some(bit_vector.into());
+            self.bit_vector = Some(bit_vector.into_vec());
         }
         Ok(())
     }
@@ -498,8 +389,7 @@ impl Response {
     }
 
     /// Resets the response for beginning a new deserialization.
-    pub(crate) fn reset(&mut self, buf: &mut ReadBuffer) {
-        buf.clear();
+    pub(crate) fn reset(&mut self) {
         self.packet_lengths.clear();
         self.saved_buf_pos = 0;
     }
@@ -519,13 +409,8 @@ impl Response {
     /// Specifies that the response requires out binds to be flushed. The
     /// packet data is cleared as well since the real response comes after the
     /// flush out binds packet is sent!
-    pub(crate) fn set_flush_out_binds(&mut self, buf: &mut ReadBuffer) {
+    pub(crate) fn set_flush_out_binds(&mut self) {
         self.flush_out_binds = true;
-        self.reset(buf);
-    }
-
-    pub(crate) fn set_prev_fetch_last_row(&mut self, last_row: Option<DbRow>) {
-        self.prev_fetch_last_row = last_row;
     }
 
     pub(crate) fn set_num_columns(&mut self, num_columns: usize) {

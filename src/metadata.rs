@@ -38,6 +38,7 @@ use crate::db_type::DbType;
 use crate::db_value::ToDbValue;
 use crate::error::Error;
 use crate::read_buffer::ReadBuffer;
+use crate::row_sink::RowSink;
 use crate::vector::VectorStorageFormat;
 use crate::write_buffer::WriteBuffer;
 
@@ -47,13 +48,6 @@ const LOB_PREFETCH_FLAG: u64 = 0x2000000;
 // vector metadata flags
 const VECTOR_META_FLAG_FLEXIBLE_DIM: u8 = 0x01;
 const VECTOR_META_FLAG_SPARSE_VECTOR: u8 = 0x02;
-
-/// An object type awaiting discovery or its shared type handle.
-#[derive(Clone, Debug)]
-enum MetadataDbObjectType {
-    Pending(DbObjectTypeIdentity),
-    Resolved(Arc<DbObjectType>),
-}
 
 /// Represents the metadata of data fetched from the database or data that will
 /// be sent to the database (columns, bind variables, database object
@@ -72,7 +66,7 @@ pub struct Metadata {
     vector_storage_format: Option<VectorStorageFormat>,
     vector_dimensions: u32,
     vector_flags: u8,
-    db_object_type: Option<MetadataDbObjectType>,
+    db_object_type: Option<Arc<DbObjectType>>,
     domain: Option<(String, String)>,
     annotations: Vec<(String, String)>,
 }
@@ -192,6 +186,7 @@ impl Metadata {
     pub(crate) fn from_buf(
         buf: &mut ReadBuffer,
         client: &Client,
+        row_sink: &mut impl RowSink,
     ) -> Result<Self, Error> {
         let mut metadata = Self {
             name: String::new(),
@@ -233,22 +228,24 @@ impl Metadata {
         }
         metadata.nullable = buf.read_u8()? != 0;
         let _v7_name_length = buf.read_u8()?;
-        metadata.name = buf.read_utf8_with_double_length()?.to_string();
-        let obj_schema = buf.read_utf8_with_double_length()?.into_owned();
-        let obj_name = buf.read_utf8_with_double_length()?.into_owned();
+        metadata.name = buf.read_bytes_with_double_length()?.into_string()?;
+        let obj_schema = buf.read_bytes_with_double_length()?.into_string()?;
+        let obj_name = buf.read_bytes_with_double_length()?.into_string()?;
         if metadata.db_type == crate::DB_TYPE_OBJECT {
-            metadata.set_db_object_type_identity(DbObjectTypeIdentity {
+            let identity = DbObjectTypeIdentity {
                 schema: obj_schema,
                 package_name: None,
                 name: obj_name,
-            });
+            };
+            metadata
+                .set_db_object_type_from_identity(client, identity, row_sink);
         }
         let _column_position = buf.read_ub2()?;
         let _uds_flags = buf.read_ub4()?;
         if client.supports_ttc_field_version(constants::TTC_FIELD_VERSION_23_1)
         {
-            let schema = buf.read_utf8_with_double_length()?.to_string();
-            let name = buf.read_utf8_with_double_length()?.to_string();
+            let schema = buf.read_bytes_with_double_length()?.into_string()?;
+            let name = buf.read_bytes_with_double_length()?.into_string()?;
             if !schema.is_empty() && !name.is_empty() {
                 metadata.domain = Some((schema, name));
             }
@@ -261,8 +258,10 @@ impl Metadata {
             let num_annotations = buf.read_ub4()?;
             buf.read_u8()?;
             for _ in 0..num_annotations {
-                let name = buf.read_utf8_with_double_length()?.to_string();
-                let value = buf.read_utf8_with_double_length()?.to_string();
+                let name =
+                    buf.read_bytes_with_double_length()?.into_string()?;
+                let value =
+                    buf.read_bytes_with_double_length()?.into_string()?;
                 metadata.annotations.push((name, value));
                 let _flags = buf.read_ub4()?;
             }
@@ -412,20 +411,18 @@ impl Metadata {
         )
     }
 
-    /// Replaces a pending identity with its discovered object type.
-    pub(crate) fn resolve_db_object_type(
-        &mut self,
-        lookup: impl FnOnce(
-            &DbObjectTypeIdentity,
-        ) -> Result<Arc<DbObjectType>, Error>,
-    ) -> Result<(), Error> {
-        if let Some(MetadataDbObjectType::Pending(identity)) =
-            &self.db_object_type
-        {
-            self.db_object_type =
-                Some(MetadataDbObjectType::Resolved(lookup(identity)?));
-        }
-        Ok(())
+    /// Returns whether the metadata requires pending processing when being
+    /// fetched.
+    pub(crate) fn requires_pending_processing(&self) -> bool {
+        !self.null_by_describe
+            && matches!(
+                self.db_type.ora_type_num,
+                constants::ORA_TYPE_NUM_BFILE
+                    | constants::ORA_TYPE_NUM_BLOB
+                    | constants::ORA_TYPE_NUM_CLOB
+                    | constants::ORA_TYPE_NUM_CURSOR
+                    | constants::ORA_TYPE_NUM_OBJECT
+            )
     }
 
     /// Sets the flag indicating that the structure refers to an array.
@@ -433,32 +430,20 @@ impl Metadata {
         self.is_array = is_array;
     }
 
-    /// Updates object field details while preserving its name and other
-    /// metadata.
-    pub(crate) fn set_object_field_details(
+    /// Attaches the database object type.
+    pub(crate) fn set_db_object_type(
         &mut self,
-        db_type: &'static DbType,
-        max_size: u32,
-        precision: u8,
-        scale: i8,
+        db_object_type: Arc<DbObjectType>,
     ) {
-        self.db_type = db_type;
-        self.max_size =
-            if max_size == 0 { db_type.default_size } else { max_size };
-        self.precision = precision;
-        self.scale = scale;
+        self.db_object_type = Some(db_object_type);
     }
 
-    /// Attaches the shared object type handle.
-    pub(crate) fn set_db_object_type(&mut self, typ: Arc<DbObjectType>) {
-        self.db_object_type = Some(MetadataDbObjectType::Resolved(typ));
-    }
-
-    /// Records a pending object type, treating SYS.XMLTYPE as a scalar
-    /// datatype.
-    pub(crate) fn set_db_object_type_identity(
+    /// Attaches the database object type.
+    pub(crate) fn set_db_object_type_from_identity(
         &mut self,
+        client: &Client,
         identity: DbObjectTypeIdentity,
+        row_sink: &mut impl RowSink,
     ) {
         if identity.is_xmltype() {
             self.db_type = crate::DB_TYPE_XMLTYPE;
@@ -466,23 +451,8 @@ impl Metadata {
         } else {
             self.db_type = crate::DB_TYPE_OBJECT;
             self.db_object_type =
-                Some(MetadataDbObjectType::Pending(identity));
+                Some(row_sink.lookup_db_object_type(client, identity));
         }
-    }
-
-    /// Returns whether any values retrieved by the database need to go into
-    /// the pending values vector for processing after deserialization has
-    /// completed.
-    pub(crate) fn should_defer_value(&self) -> bool {
-        !self.null_by_describe
-            && matches!(
-                self.db_type.ora_type_num,
-                constants::ORA_TYPE_NUM_CLOB
-                    | constants::ORA_TYPE_NUM_BLOB
-                    | constants::ORA_TYPE_NUM_BFILE
-                    | constants::ORA_TYPE_NUM_CURSOR
-                    | constants::ORA_TYPE_NUM_OBJECT
-            )
     }
 
     /// Writes the metadata to the buffer.
@@ -520,8 +490,7 @@ impl Metadata {
         buf.write_ub4(buffer_size);
         buf.write_ub4(0); // max number of elements
         buf.write_ub8(cont_flag);
-        if let Some(MetadataDbObjectType::Resolved(typ)) = &self.db_object_type
-        {
+        if let Some(typ) = &self.db_object_type {
             buf.write_bytes_with_double_length(Some(typ.oid()));
             buf.write_ub4(typ.version().into());
         } else {
@@ -609,10 +578,7 @@ impl Metadata {
     /// Returns the database object type, or None for a field without a
     /// database object type.
     pub fn db_object_type(&self) -> Option<&Arc<DbObjectType>> {
-        match &self.db_object_type {
-            Some(MetadataDbObjectType::Resolved(typ)) => Some(typ),
-            _ => None,
-        }
+        self.db_object_type.as_ref()
     }
 
     /// Returns the database type of the data.

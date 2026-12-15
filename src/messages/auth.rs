@@ -578,8 +578,8 @@ impl Message for AuthMessage {
     ) -> Result<(), Error> {
         let num_params = buf.read_ub2()?;
         for _ in 0..num_params {
-            let key = buf.read_utf8_with_double_length()?.to_string();
-            let value = buf.read_utf8_with_double_length()?.to_string();
+            let key = buf.read_bytes_with_double_length()?.into_string()?;
+            let value = buf.read_bytes_with_double_length()?.into_string()?;
             let flags = buf.read_ub4()?;
             if key == "AUTH_VFR_DATA" {
                 if !matches!(

@@ -37,6 +37,8 @@ use crate::messages::Message;
 use crate::messages::ProtocolMessage;
 use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
+use crate::row_sink::NoOpRowSink;
+use crate::row_sink::RowSink;
 use crate::rowid::Rowid;
 use crate::statement::CachedStatement;
 use crate::write_buffer::WriteBuffer;
@@ -327,9 +329,12 @@ impl Message for ExecuteMessage<'_, '_> {
         client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
         buf.read_bytes_with_length()?;
-        self.statement.populate_from_describe_info(client, resp, buf)?;
+        self.statement.populate_from_describe_info(client, buf, row_sink)?;
+        resp.set_num_columns(self.statement.out_metadata().len());
+        row_sink.set_metadata(self.statement.out_metadata())?;
         let num_metadata = self.statement.out_metadata().len();
         self.num_fetch_columns = num_metadata.try_into().unwrap();
         Ok(())
@@ -365,7 +370,7 @@ impl Message for ExecuteMessage<'_, '_> {
         buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
         self.data_types_message = Some(DataTypesMessage::new());
-        ProtocolMessage::new().deserialize(client, resp, buf)
+        ProtocolMessage::new().deserialize(client, resp, buf, &mut NoOpRowSink)
     }
 
     fn deserialize_return_parameters(
@@ -399,11 +404,16 @@ impl Message for ExecuteMessage<'_, '_> {
         client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
+        if row_sink.requires_metadata() {
+            row_sink.set_metadata(self.statement.out_metadata())?;
+        }
         resp.deserialize_row_data(
             buf,
             client,
             self.statement,
+            row_sink,
             self.statement.is_query(),
         )
     }
@@ -414,6 +424,7 @@ impl Message for ExecuteMessage<'_, '_> {
         client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        row_sink: &mut impl RowSink,
         message_type: u8,
     ) -> Result<(), Error> {
         if let Some(mut data_types_message) = self.data_types_message.take() {
@@ -421,6 +432,7 @@ impl Message for ExecuteMessage<'_, '_> {
                 client,
                 resp,
                 buf,
+                row_sink,
                 message_type,
             )
         } else {
@@ -428,6 +440,7 @@ impl Message for ExecuteMessage<'_, '_> {
                 client,
                 resp,
                 buf,
+                row_sink,
                 message_type,
             )
         }
@@ -442,7 +455,11 @@ impl Message for ExecuteMessage<'_, '_> {
         &mut self,
         client: &mut Client,
         resp: &mut Response,
+        row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
+        if row_sink.requires_metadata() {
+            row_sink.set_metadata(self.statement.out_metadata())?;
+        }
         self.statement.set_cursor_id(resp.get_cursor_id());
         self.statement.set_binds_not_changed();
         let result = resp.check_for_statement_error(client, self.statement);

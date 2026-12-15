@@ -28,22 +28,23 @@
 // Defines the structures used for deserializing data found in buffers.
 //-----------------------------------------------------------------------------
 
-use std::borrow::Cow;
+use std::ops::Deref;
 
 use crate::constants;
 use crate::error::Error;
+use crate::utils;
 
-pub(crate) struct ReadBuffer {
-    buf: Vec<u8>,
+pub(crate) struct ReadBuffer<'buf> {
+    buf: &'buf [u8],
     pos: usize,
 }
 
-impl ReadBuffer {
+impl<'buf> ReadBuffer<'buf> {
     /// Internal method returning a tuple providing an integer buffer and sign.
     fn get_integer_buf_and_sign(
         &mut self,
         max_size: usize,
-    ) -> Result<(&[u8], bool), Error> {
+    ) -> Result<(WireBytes<'buf>, bool), Error> {
         let length_byte = self.read_u8()?;
         let is_negative = length_byte & 0x80 != 0;
         let length =
@@ -61,7 +62,7 @@ impl ReadBuffer {
     fn get_unsigned_integer_buf(
         &mut self,
         max_size: usize,
-    ) -> Result<&[u8], Error> {
+    ) -> Result<WireBytes<'buf>, Error> {
         let (buf, is_negative) = self.get_integer_buf_and_sign(max_size)?;
         if is_negative {
             Err(Error::unexpected_negative_integer())
@@ -70,36 +71,14 @@ impl ReadBuffer {
         }
     }
 
-    /// Returns whether the buffer is empty or not.
-    fn is_empty(&self) -> bool {
-        self.buf.is_empty()
-    }
-
-    /// Adds bytes to the read buffer.
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
-        self.buf.extend_from_slice(bytes);
-    }
-
-    /// Clears the buffer of all data stored in it.
-    pub(crate) fn clear(&mut self) {
-        self.buf.clear();
-        self.pos = 0;
-    }
-
-    /// Creates and returns a new ReadBuffer struct given a slice. The slice is
-    /// copied so that the original source need not be retained.
-    pub(crate) fn from_bytes(bytes: &[u8]) -> ReadBuffer {
-        ReadBuffer { buf: bytes.to_vec(), pos: 0 }
-    }
-
-    /// Creates a new ReadBuffer from the specified owned bytes.
-    pub(crate) fn from_owned_bytes(buf: Vec<u8>) -> Self {
-        Self { buf, pos: 0 }
-    }
-
     /// Gets the current position in the buffer.
     pub(crate) fn get_pos(&self) -> usize {
         self.pos
+    }
+
+    /// Creates a new ReadBuffer from the given slice.
+    pub(crate) fn new(buf: &'buf [u8]) -> Self {
+        Self { buf, pos: 0 }
     }
 
     /// Reads the specified number of bytes from the buffer. An error is
@@ -107,25 +86,25 @@ impl ReadBuffer {
     pub(crate) fn read_bytes(
         &mut self,
         num_bytes: usize,
-    ) -> Result<&[u8], Error> {
+    ) -> Result<WireBytes<'buf>, Error> {
         if self.pos + num_bytes > self.buf.len() {
             Err(Error::out_of_data())
         } else {
             let buf = &self.buf[self.pos..self.pos + num_bytes];
             self.pos += num_bytes;
-            Ok(buf)
+            Ok(WireBytes::Borrowed(buf))
         }
     }
 
     /// Reads an unsigned integer length followed by length-encoded bytes.
     pub(crate) fn read_bytes_with_double_length(
         &mut self,
-    ) -> Result<Cow<'_, [u8]>, Error> {
+    ) -> Result<WireBytes<'buf>, Error> {
         let num_bytes = self.read_ub4()?;
         if num_bytes > 0 {
             self.read_bytes_with_length()
         } else {
-            Ok(Cow::from(&[]))
+            Ok(WireBytes::Borrowed(&[]))
         }
     }
 
@@ -133,10 +112,10 @@ impl ReadBuffer {
     /// those bytes are not available in the buffer.
     pub(crate) fn read_bytes_with_length(
         &mut self,
-    ) -> Result<Cow<'_, [u8]>, Error> {
+    ) -> Result<WireBytes<'buf>, Error> {
         let len = self.read_short_length()?;
         if len != constants::TTC_LONG_LENGTH_INDICATOR {
-            Ok(Cow::from(self.read_bytes(len as usize)?))
+            self.read_bytes(len as usize)
         } else {
             let mut output = Vec::<u8>::new();
             loop {
@@ -145,9 +124,9 @@ impl ReadBuffer {
                     break;
                 }
                 let bytes = self.read_bytes(num_bytes as usize)?;
-                output.extend_from_slice(bytes);
+                output.extend_from_slice(&bytes);
             }
-            Ok(Cow::from(output))
+            Ok(WireBytes::Owned(output.into_boxed_slice()))
         }
     }
 
@@ -158,18 +137,11 @@ impl ReadBuffer {
         Ok(buf[0] as i8)
     }
 
-    /// Reads the remaining bytes out of the buffer.
-    pub(crate) fn read_remaining_bytes(&mut self) -> &[u8] {
-        let buf = &self.buf[self.pos..self.buf.len()];
-        self.pos = self.buf.len();
-        buf
-    }
-
     /// Reads an encoded signed 32-bit integer from the buffer. An error is
     /// returned if such an integer cannot be read from the buffer.
     pub(crate) fn read_sb4(&mut self) -> Result<i32, Error> {
         let (buf, is_negative) = self.get_integer_buf_and_sign(4)?;
-        let value = u32::from_buf(buf);
+        let value = u32::from_buf(&buf);
         if is_negative {
             Ok((0_i32) - (value as i32))
         } else {
@@ -181,7 +153,7 @@ impl ReadBuffer {
     /// returned if such an integer cannot be read from the buffer.
     pub(crate) fn read_sb8(&mut self) -> Result<i64, Error> {
         let (buf, is_negative) = self.get_integer_buf_and_sign(8)?;
-        let value = u64::from_buf(buf);
+        let value = u64::from_buf(&buf);
         if is_negative {
             Ok((0_i64) - (value as i64))
         } else {
@@ -203,19 +175,19 @@ impl ReadBuffer {
     /// Reads an encoded unsigned 16-bit integer from the buffer.
     pub(crate) fn read_ub2(&mut self) -> Result<u16, Error> {
         let buf = self.get_unsigned_integer_buf(2)?;
-        Ok(u16::from_buf(buf))
+        Ok(u16::from_buf(&buf))
     }
 
     /// Reads an encoded unsigned 32-bit integer from the buffer.
     pub(crate) fn read_ub4(&mut self) -> Result<u32, Error> {
         let buf = self.get_unsigned_integer_buf(4)?;
-        Ok(u32::from_buf(buf))
+        Ok(u32::from_buf(&buf))
     }
 
     /// Reads an encoded unsigned 64-bit integer from the buffer.
     pub(crate) fn read_ub8(&mut self) -> Result<u64, Error> {
         let buf = self.get_unsigned_integer_buf(8)?;
-        Ok(u64::from_buf(buf))
+        Ok(u64::from_buf(&buf))
     }
 
     /// Reads a unsigned 8-bit integer from the buffer.
@@ -243,91 +215,27 @@ impl ReadBuffer {
         Ok(u32::from_be_bytes(buf.try_into().unwrap()))
     }
 
-    /// Reads the specified number of bytes from the buffer which are assumed
-    /// to be valid UTF-8 encoded bytes, and returns a string reference.
-    pub(crate) fn read_utf8(
-        &mut self,
-        num_bytes: usize,
-    ) -> Result<&str, Error> {
-        Ok(std::str::from_utf8(self.read_bytes(num_bytes)?)?)
-    }
-
-    /// Reads an encoded unsigned integer from the buffer followed by
-    /// length-encoded bytes which are assumed to be valid UTF-8 encoded bytes.
-    /// An error is returned if either the integer or the bytes cannot be read
-    /// from the buffer.
-    pub(crate) fn read_utf8_with_double_length(
-        &mut self,
-    ) -> Result<Cow<'_, str>, Error> {
-        match self.read_bytes_with_double_length()? {
-            Cow::Borrowed(bytes) => {
-                Ok(Cow::Borrowed(std::str::from_utf8(bytes)?))
-            }
-            Cow::Owned(vec) => Ok(Cow::Owned(String::from_utf8(vec)?)),
-        }
-    }
-
-    /// Reads length encoded bytes which are assumed to be valid UTF-8 encoded
-    /// bytes. An error is returned if such a string cannot be read from the
-    /// buffer.
-    pub(crate) fn read_utf8_with_length(
-        &mut self,
-    ) -> Result<Cow<'_, str>, Error> {
-        match self.read_bytes_with_length()? {
-            Cow::Borrowed(bytes) => {
-                Ok(Cow::Borrowed(std::str::from_utf8(bytes)?))
-            }
-            Cow::Owned(vec) => Ok(Cow::Owned(String::from_utf8(vec)?)),
-        }
-    }
-
-    /// Called when a value is being read from the buffer. The value is assumed
-    /// to contain a simple set of encoded bytes which can be transformed into
-    /// the target type without error.
-    pub(crate) fn read_value<T>(&mut self) -> Result<Option<T>, Error>
-    where
-        T: FromBuf,
-    {
-        let bytes = self.read_bytes_with_length()?;
-        if bytes.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(<T>::from_buf(&bytes)))
-        }
-    }
-
-    /// Called when a value is being read from a value-based LOB. The value is
+    /// Called when a value is being read from a value-based LOB and returns
+    /// the contents (or None if no contents are available).
     /// assumed to contain a complex set of encoded bytes which will need to be
     /// decoded in a fallible fashion.
-    pub(crate) fn read_value_lob<T>(&mut self) -> Result<Option<T>, Error>
-    where
-        T: FromBufFallible,
-    {
-        let num_bytes = self.read_ub4()?;
-        if num_bytes == 0 {
-            Ok(None)
+    pub(crate) fn read_value_lob_bytes(
+        &mut self,
+    ) -> Result<WireBytes<'buf>, Error> {
+        if self.read_ub4()? == 0 {
+            Ok(WireBytes::Borrowed(&[]))
         } else {
             let _size = self.read_ub8()?;
             let _chunk_size = self.read_ub4()?;
-            let mut buf =
-                ReadBuffer::from_bytes(&self.read_bytes_with_length()?);
+            let data = self.read_bytes_with_length()?;
             let _locator = self.read_bytes_with_length()?;
-            if buf.is_empty() {
-                Ok(None)
-            } else {
-                Ok(Some(<T>::from_buf_fallible(&mut buf)?))
-            }
+            Ok(data)
         }
     }
 
     /// Sets the specified position in the buffer.
     pub(crate) fn set_pos(&mut self, pos: usize) {
         self.pos = pos;
-    }
-
-    /// Takes the buffer so that it can be recycled for another response.
-    pub(crate) fn take_buf(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.buf)
     }
 }
 
@@ -427,4 +335,52 @@ pub(crate) trait FromBufFallible {
     fn from_buf_fallible(buf: &mut ReadBuffer) -> Result<Self, Error>
     where
         Self: Sized;
+}
+
+pub(crate) enum WireBytes<'buf> {
+    Borrowed(&'buf [u8]),
+    Owned(Box<[u8]>),
+}
+
+impl WireBytes<'_> {
+    #[inline]
+    /// Converts the object into an owned vector.
+    pub(crate) fn into_vec(self) -> Vec<u8> {
+        match self {
+            Self::Borrowed(b) => b.to_vec(),
+            Self::Owned(b) => b.into_vec(),
+        }
+    }
+
+    #[inline]
+    /// Converts the object into an owned String.
+    pub(crate) fn into_string(self) -> Result<String, Error> {
+        Ok(String::from_utf8(self.into_vec())?)
+    }
+
+    #[inline]
+    /// Converts the object into an owned String from UTF-16 encoding.
+    pub(crate) fn to_string_from_utf16(&self) -> Result<String, Error> {
+        utils::utf16be_bytes_to_string(self)
+    }
+}
+
+impl Deref for WireBytes<'_> {
+    type Target = [u8];
+
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(b) => b,
+            Self::Owned(b) => b,
+        }
+    }
+}
+
+impl<const N: usize> TryFrom<WireBytes<'_>> for [u8; N] {
+    type Error = std::array::TryFromSliceError;
+
+    fn try_from(value: WireBytes<'_>) -> Result<Self, Self::Error> {
+        value.deref().try_into()
+    }
 }

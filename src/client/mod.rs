@@ -43,9 +43,11 @@ use crate::config::Description;
 use crate::config::parse_redirect_data;
 use crate::constants;
 use crate::db_info::DbInfo;
+use crate::db_object::DbObjectType;
 use crate::db_object::DbObjectTypeCache;
 use crate::end_user_security_context::EndUserSecurityContext;
 use crate::error::Error;
+use crate::exec_result::ExecResult;
 use crate::messages::AuthMessage;
 use crate::messages::CommitMessage;
 use crate::messages::ConnectMessage;
@@ -67,8 +69,10 @@ use crate::ora_type::OracleIntervalDS;
 use crate::read_buffer::ReadBuffer;
 use crate::response::DbError;
 use crate::response::Response;
-use crate::row::DbRow;
 use crate::row::Row;
+use crate::row_sink::DefaultRowSink;
+use crate::row_sink::NoOpRowSink;
+use crate::row_sink::RowSink;
 use crate::statement::CachedStatement;
 use crate::statement::StatementCache;
 use crate::statement::StatementOptions;
@@ -124,10 +128,11 @@ impl Client {
     fn perform_round_trip(
         &mut self,
         message: &mut impl Message,
+        row_sink: &mut impl RowSink,
     ) -> Result<Response, Error> {
         message.pre_process(self);
         self.send_message(message)?;
-        self.receive_response(message)
+        self.receive_response(message, row_sink)
     }
 
     /// Process a control packet received from the database.
@@ -155,9 +160,20 @@ impl Client {
         &mut self,
         message: &mut impl Message,
     ) -> Result<Response, Error> {
-        let mut response = self.perform_round_trip(message)?;
+        self.process_message_with_row_sink(message, &mut NoOpRowSink)
+    }
+
+    /// Processes a single message and receives back the response. If the
+    /// message requires resending, that is done and only the second response
+    /// is returned.
+    fn process_message_with_row_sink(
+        &mut self,
+        message: &mut impl Message,
+        row_sink: &mut impl RowSink,
+    ) -> Result<Response, Error> {
+        let mut response = self.perform_round_trip(message, row_sink)?;
         if message.resend_needed() {
-            response = self.perform_round_trip(message)?;
+            response = self.perform_round_trip(message, row_sink)?;
         }
         Ok(response)
     }
@@ -169,7 +185,7 @@ impl Client {
     /// packet has been received (which may or may not be the entire response).
     fn receive_packets(
         &mut self,
-        buf: &mut ReadBuffer,
+        buf: &mut Vec<u8>,
         resp: &mut Response,
     ) -> Result<(), Error> {
         let supports_end_of_response = self.supports_end_of_response();
@@ -177,7 +193,8 @@ impl Client {
             match self.transport.receive_packet() {
                 Ok(packet) => match packet.packet_type() {
                     constants::PACKET_TYPE_CONTROL => {
-                        let mut buf = ReadBuffer::from_bytes(packet.data());
+                        let data = packet.data().to_vec();
+                        let mut buf = ReadBuffer::new(&data);
                         self.process_control_packet(&mut buf)?;
                         continue;
                     }
@@ -188,7 +205,8 @@ impl Client {
                         break;
                     }
                     _ => {
-                        resp.add_packet(&packet, buf);
+                        buf.extend_from_slice(packet.data());
+                        resp.add_packet(&packet);
                         if !supports_end_of_response
                             || packet.has_end_of_response()
                         {
@@ -212,13 +230,12 @@ impl Client {
     fn receive_response(
         &mut self,
         message: &mut impl Message,
+        row_sink: &mut impl RowSink,
     ) -> Result<Response, Error> {
-        let mut buf = self.take_read_buf();
-        let mut resp = Response::new();
-        let result =
-            self.receive_response_helper(message, &mut buf, &mut resp);
-        self.return_read_buf(buf.take_buf());
-        result.inspect_err(|_| resp.cleanup_pending_values(self)).map(|_| resp)
+        let mut buf = std::mem::take(&mut self.read_buf);
+        let result = self.receive_response_helper(message, &mut buf, row_sink);
+        self.return_read_buf(buf);
+        result.inspect_err(|_| row_sink.cleanup(self))
     }
 
     /// Helper function that receives the response of the database to the
@@ -230,23 +247,31 @@ impl Client {
     fn receive_response_helper(
         &mut self,
         message: &mut impl Message,
-        buf: &mut ReadBuffer,
-        resp: &mut Response,
-    ) -> Result<(), Error> {
-        self.receive_packets(buf, resp)?;
-        message.pre_deserialize(self, resp);
-        while let Err(e) = message.deserialize(self, resp, buf) {
+        buf: &mut Vec<u8>,
+        row_sink: &mut impl RowSink,
+    ) -> Result<Response, Error> {
+        let mut resp = Response::new();
+        self.receive_packets(buf, &mut resp)?;
+        message.pre_deserialize(self, &mut resp);
+        let mut reader = ReadBuffer::new(buf);
+        while let Err(e) =
+            message.deserialize(self, &mut resp, &mut reader, row_sink)
+        {
             if e.is_out_of_data() {
-                resp.restore_buf_pos(buf);
-                self.receive_packets(buf, resp)?;
+                self.receive_packets(buf, &mut resp)?;
+                reader = ReadBuffer::new(buf);
+                resp.restore_buf_pos(&mut reader);
                 continue;
             }
             return Err(e);
         }
         if resp.get_flush_out_binds() {
+            buf.clear();
+            resp.reset();
             self.send_message(&mut FlushOutBindsMessage)?;
-            self.receive_packets(buf, resp)?;
-            message.deserialize(self, resp, buf)?;
+            self.receive_packets(buf, &mut resp)?;
+            let mut reader = ReadBuffer::new(buf);
+            message.deserialize(self, &mut resp, &mut reader, row_sink)?;
         }
         if let Some(session_info) = resp.take_session_info() {
             self.session_id = session_info.session_id as usize;
@@ -256,12 +281,12 @@ impl Client {
             }
             self.drcp_establish_session = false;
         }
-        message.post_deserialize(self, resp)?;
+        message.post_deserialize(self, &mut resp, row_sink)?;
         self.process_call_status(resp.call_status());
         if let Some(warning) = resp.take_warning() {
             self.last_warning = Some(warning);
         }
-        Ok(())
+        Ok(resp)
     }
 
     /// Called when a timeout occurs and attempts to recover from it by sending
@@ -271,7 +296,7 @@ impl Client {
     fn recover_from_error(
         &mut self,
         err: Error,
-        buf: &mut ReadBuffer,
+        buf: &mut Vec<u8>,
         resp: &mut Response,
     ) -> Result<(), Error> {
         self.send_marker(constants::MARKER_TYPE_INTERRUPT)
@@ -301,18 +326,20 @@ impl Client {
     fn reset(
         &mut self,
         reset_received: bool,
-        buf: &mut ReadBuffer,
+        buf: &mut Vec<u8>,
         resp: &mut Response,
     ) -> Result<(), Error> {
         self.send_marker(constants::MARKER_TYPE_RESET)?;
         let mut reset_received = reset_received;
-        resp.reset(buf);
+        buf.clear();
+        resp.reset();
         loop {
             let packet = self.transport.receive_packet()?;
             if packet.has_reset_marker() {
                 reset_received = true;
             } else if reset_received {
-                resp.add_packet(&packet, buf);
+                buf.extend_from_slice(packet.data());
+                resp.add_packet(&packet);
                 break;
             }
         }
@@ -375,12 +402,6 @@ impl Client {
             )?;
         }
         Ok(())
-    }
-
-    /// Takes the read buffer from the client in order to reuse its heap
-    /// allocation.
-    fn take_read_buf(&mut self) -> ReadBuffer {
-        ReadBuffer::from_owned_bytes(std::mem::take(&mut self.read_buf))
     }
 
     /// Returns the write buffer back to the client in order to reuse its heap
@@ -785,7 +806,7 @@ impl Client {
         while !connect_message.accepted {
             self.process_message(&mut connect_message)?;
             if connect_message.redirect_data_len > 0 {
-                self.receive_response(&mut connect_message)?;
+                self.receive_response(&mut connect_message, &mut NoOpRowSink)?;
                 let redirect_data =
                     connect_message.redirect_data.take().unwrap();
                 if let Some((before, after)) =
@@ -918,6 +939,7 @@ impl Client {
         statement: &mut CachedStatement,
         client_ref: &ClientRef,
         params: BindParameters,
+        row_sink: &mut impl RowSink,
         parse_only: bool,
     ) -> Result<Response, Error> {
         if params.num_rows() > 1 && statement.requires_single_execute() {
@@ -925,12 +947,14 @@ impl Client {
                 statement,
                 client_ref,
                 params.slice(0, 1),
+                row_sink,
                 false,
             )?;
             let mut final_resp = self.execute(
                 statement,
                 client_ref,
                 params.slice(1, params.num_rows() - 1),
+                row_sink,
                 false,
             )?;
             final_resp.transfer_info(&mut initial_resp);
@@ -938,10 +962,42 @@ impl Client {
         } else {
             let mut message =
                 ExecuteMessage::new(statement, params, parse_only);
-            let mut response = self.process_message(&mut message)?;
-            response.complete_values(self, client_ref, statement)?;
+            let response =
+                self.process_message_with_row_sink(&mut message, row_sink)?;
+            row_sink.populate_pending_db_object_types(self, client_ref)?;
             Ok(response)
         }
+    }
+
+    /// Executes the given SQL with the given parameters and returns the Row
+    /// containing out bind data. This is used for internal PL/SQL executed by
+    /// the driver.
+    pub(crate) fn execute_internal(
+        &mut self,
+        sql: &str,
+        params: BindParameters,
+        client_ref: &ClientRef,
+    ) -> Result<Row, Error> {
+        let mut statement =
+            self.get_statement(sql, true, StatementOptions::new())?;
+        let mut row_sink = DefaultRowSink::new();
+        let response = statement.check_binds(&params).and_then(|_| {
+            self.execute(
+                &mut statement,
+                client_ref,
+                params,
+                &mut row_sink,
+                false,
+            )
+        });
+        self.return_statement(&statement);
+        let mut result = ExecResult::new(
+            client_ref,
+            &statement,
+            &mut response?,
+            &mut row_sink,
+        )?;
+        Ok(result.out_bind_data())
     }
 
     /// Performs a fetch and returns the database response. Note that for REF
@@ -951,44 +1007,57 @@ impl Client {
         &mut self,
         statement: &mut CachedStatement,
         client_ref: &ClientRef,
-        last_row: Option<DbRow>,
+        row_sink: &mut impl RowSink,
     ) -> Result<Response, Error> {
         if statement.sql().is_empty() {
             self.execute(
                 statement,
                 client_ref,
                 BindParameters::default(),
+                row_sink,
                 false,
             )
         } else {
-            let mut message = FetchMessage::new(statement, last_row);
-            let mut response = self.process_message(&mut message)?;
-            response.complete_values(self, client_ref, statement)?;
-            Ok(response)
+            let mut message = FetchMessage::new(statement);
+            Ok(self.process_message_with_row_sink(&mut message, row_sink)?)
         }
     }
 
-    /// Fetches all rows from the database given the initial response returned
-    /// for the execute (or an empty response if using a REF cursor).
+    /// Fetches all rows from the database given a statement.
     pub(crate) fn fetch_all_rows(
         &mut self,
         client_ref: &ClientRef,
         statement: &mut CachedStatement,
-        mut response: Response,
+        params: BindParameters,
+        row_sink: &mut impl RowSink,
     ) -> Result<Vec<Row>, Error> {
-        let metadata = Arc::new(statement.out_metadata().to_vec());
-        let mut all_rows = Vec::new();
-        loop {
-            let rows = response.take_rows().unwrap_or_default();
-            let last_row = rows.last().cloned();
-            all_rows
-                .extend(rows.into_iter().map(|row| Row::new(&metadata, row)));
-            if response.is_end_of_fetch() {
-                break;
-            }
-            response = self.fetch(statement, client_ref, last_row)?;
+        statement.check_binds(&params)?;
+        let mut response =
+            self.execute(statement, client_ref, params, row_sink, false)?;
+        while !response.is_end_of_fetch() {
+            response = self.fetch(statement, client_ref, row_sink)?;
         }
-        Ok(all_rows)
+        row_sink.take_rows(client_ref, true)
+    }
+
+    /// Fetches all rows from the database given a SQL statement.
+    pub(crate) fn fetch_all_rows_internal(
+        &mut self,
+        client_ref: &ClientRef,
+        sql: &str,
+        params: BindParameters,
+    ) -> Result<Vec<Row>, Error> {
+        let mut statement =
+            self.get_statement(sql, true, StatementOptions::new())?;
+        let mut row_sink = DefaultRowSink::new();
+        let result = self.fetch_all_rows(
+            client_ref,
+            &mut statement,
+            params,
+            &mut row_sink,
+        );
+        self.return_statement(&statement);
+        result
     }
 
     /// Returns the call timeout set on the connection or an error if the
@@ -1040,7 +1109,7 @@ impl Client {
         &mut self,
         sql: &str,
         cache_statement: bool,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> Result<CachedStatement, Error> {
         let mut info = self.statement_cache.get_statement(
             sql,
@@ -1053,18 +1122,44 @@ impl Client {
         Ok(info)
     }
 
-    /// Discovers a named object type while holding the client lock.
+    /// Discovers a named object type. If the name is not found in the cache,
+    /// but the fully qualified name is found in the cache, the newly looked up
+    /// object is discarded and the original saved under the new name.
     pub(crate) fn get_type(
         &mut self,
         client_ref: &ClientRef,
         name: &str,
-    ) -> Result<Arc<crate::DbObjectType>, Error> {
-        // Discovery needs both mutable cache access and the locked client for
-        // SQL.
-        let mut cache = mem::take(&mut self.db_object_type_cache);
-        let result = cache.get_type(self, client_ref, name);
-        self.db_object_type_cache = cache;
-        result
+    ) -> Result<Arc<DbObjectType>, Error> {
+        if let Some(db_object_type) =
+            self.db_object_type_cache.lookup_type(name)
+        {
+            Ok(db_object_type)
+        } else {
+            let fetched_db_object_type =
+                DbObjectType::lookup_by_name(self, client_ref, name)?;
+            let fqn = fetched_db_object_type.fqn();
+            let cached_db_object_type =
+                self.db_object_type_cache.lookup_type(&fqn);
+            let is_cached = cached_db_object_type.is_some();
+            let db_object_type =
+                cached_db_object_type.unwrap_or(fetched_db_object_type);
+            self.db_object_type_cache
+                .insert_type(name.to_string(), db_object_type.clone());
+            if !is_cached {
+                self.db_object_type_cache
+                    .insert_type(fqn, db_object_type.clone());
+            }
+            Ok(db_object_type)
+        }
+    }
+
+    /// Looks up a DbObjectType in the cache and returns it, if one is found,
+    /// or None if it is not.
+    pub(crate) fn lookup_db_object_type(
+        &self,
+        name: &str,
+    ) -> Option<Arc<DbObjectType>> {
+        self.db_object_type_cache.lookup_type(name)
     }
 
     /// Returns the maximum string size for the database.
@@ -1112,6 +1207,18 @@ impl Client {
     /// Commits any pending transaction.
     pub(crate) fn ping(&mut self) -> Result<(), Error> {
         self.process_message(&mut PingMessage::new())?;
+        Ok(())
+    }
+
+    /// Populate a pending database object type.
+    pub(crate) fn populate_db_object_type(
+        &mut self,
+        client_ref: &ClientRef,
+        db_object_type: Arc<DbObjectType>,
+    ) -> Result<(), Error> {
+        db_object_type.populate(self, client_ref)?;
+        self.db_object_type_cache
+            .insert_type(db_object_type.fqn(), db_object_type);
         Ok(())
     }
 

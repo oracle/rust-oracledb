@@ -71,13 +71,14 @@ impl StatementCache {
         &mut self,
         slot_num: usize,
         cache_statement: bool,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> CachedStatement {
         let cached_info =
             self.cached_statements[slot_num - 1].as_ref().unwrap();
+        let fetch_lobs = options.fetch_lobs();
         let mut info = cached_info.clone_with_options(options);
         let fetch_lobs_changed =
-            cached_info.options().fetch_lobs() != options.fetch_lobs();
+            cached_info.options().fetch_lobs() != fetch_lobs;
         if let Some(index) =
             self.free_used_slots.iter().position(|x| *x == slot_num)
         {
@@ -107,7 +108,7 @@ impl StatementCache {
         &mut self,
         sql: &str,
         cache_statement: bool,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> Result<CachedStatement, Error> {
         let mut statement = CachedStatement::new(sql, options)?;
         if cache_statement && !statement.is_ddl() && self.has_space() {
@@ -153,7 +154,7 @@ impl StatementCache {
         &mut self,
         sql: &str,
         cache_statement: bool,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> Result<CachedStatement, Error> {
         match self.slots_by_name.get(sql) {
             Some(slot_num) => Ok(self.get_statement_from_entry(

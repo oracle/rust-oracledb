@@ -88,8 +88,7 @@ impl PendingLobData {
                     Some(buf.read_ub4()?.try_into().unwrap()),
                 )
             };
-            // LOB locators are returned as a length-encoded byte sequence.
-            let locator = buf.read_bytes_with_length()?.into_owned();
+            let locator = buf.read_bytes_with_length()?.into_vec();
             Ok(Some(Self { chunk_size, locator, size }))
         }
     }

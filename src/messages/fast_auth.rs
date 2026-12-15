@@ -39,6 +39,7 @@ use crate::messages::data_types::DataTypesMessage;
 use crate::messages::protocol::ProtocolMessage;
 use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
+use crate::row_sink::RowSink;
 use crate::write_buffer::WriteBuffer;
 
 // constants
@@ -74,19 +75,33 @@ impl Message for FastAuthMessage {
         client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        row_sink: &mut impl RowSink,
         message_type: u8,
     ) -> Result<(), Error> {
         match message_type {
-            constants::TTC_MSG_TYPE_PROTOCOL => self
-                .protocol_message
-                .deserialize_ttc_message(client, resp, buf, message_type),
-            constants::TTC_MSG_TYPE_DATA_TYPES => self
-                .data_types_message
-                .deserialize_ttc_message(client, resp, buf, message_type),
+            constants::TTC_MSG_TYPE_PROTOCOL => {
+                self.protocol_message.deserialize_ttc_message(
+                    client,
+                    resp,
+                    buf,
+                    row_sink,
+                    message_type,
+                )
+            }
+            constants::TTC_MSG_TYPE_DATA_TYPES => {
+                self.data_types_message.deserialize_ttc_message(
+                    client,
+                    resp,
+                    buf,
+                    row_sink,
+                    message_type,
+                )
+            }
             _ => self.auth_message.deserialize_ttc_message(
                 client,
                 resp,
                 buf,
+                row_sink,
                 message_type,
             ),
         }
@@ -114,10 +129,11 @@ impl Message for FastAuthMessage {
         &mut self,
         client: &mut Client,
         resp: &mut Response,
+        row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
-        self.protocol_message.post_deserialize(client, resp)?;
-        self.data_types_message.post_deserialize(client, resp)?;
-        self.auth_message.post_deserialize(client, resp)
+        self.protocol_message.post_deserialize(client, resp, row_sink)?;
+        self.data_types_message.post_deserialize(client, resp, row_sink)?;
+        self.auth_message.post_deserialize(client, resp, row_sink)
     }
 
     fn serialize(

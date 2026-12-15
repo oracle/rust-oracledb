@@ -52,6 +52,7 @@ pub enum ErrorKind {
     EndUserSecurityContextRequiresTcps,
     IfileCycleDetected(String, String),
     IntegerTooLarge(usize, usize),
+    InternalError(String),
     InvalidBindName(String),
     InvalidColumnIndex(usize),
     InvalidColumnName(String),
@@ -170,6 +171,18 @@ impl From<std::num::TryFromIntError> for Error {
     }
 }
 
+impl From<std::num::ParseFloatError> for Error {
+    fn from(e: std::num::ParseFloatError) -> Error {
+        Self::new(ErrorKind::NumericConversion, Some(Box::new(e)))
+    }
+}
+
+impl From<std::num::ParseIntError> for Error {
+    fn from(e: std::num::ParseIntError) -> Error {
+        Self::new(ErrorKind::NumericConversion, Some(Box::new(e)))
+    }
+}
+
 impl From<std::string::FromUtf8Error> for Error {
     fn from(e: std::string::FromUtf8Error) -> Error {
         Self::new(ErrorKind::InvalidEncodedString, Some(Box::new(e)))
@@ -256,6 +269,9 @@ impl fmt::Display for Error {
                 "internal error: read integer of length {actual_size} when \
                  expecting an integer of no more than length {max_size}"
             )?,
+            ErrorKind::InternalError(error) => {
+                write!(fmt, "internal error: {error}",)?
+            }
             ErrorKind::InvalidBindName(name) => write!(
                 fmt,
                 "no bind placeholder named \":{name}\" was found \
@@ -598,6 +614,10 @@ impl Error {
         actual_size: usize,
     ) -> Error {
         Error::new(ErrorKind::IntegerTooLarge(max_size, actual_size), None)
+    }
+
+    pub(crate) fn internal_error(message: impl Into<String>) -> Error {
+        Error::new(ErrorKind::InternalError(message.into()), None)
     }
 
     pub(crate) fn invalid_bind_name(name: &str) -> Error {

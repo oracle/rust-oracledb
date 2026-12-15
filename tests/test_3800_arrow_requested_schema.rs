@@ -599,10 +599,7 @@ fn test_3813(
         .build()?
         .query_arrow(oracledb::BindParameters::default())
         .unwrap_err();
-    assert!(matches!(
-        error.kind(),
-        oracledb::ErrorKind::UnsupportedConversion(_, _)
-    ));
+    assert!(matches!(error.kind(), oracledb::ErrorKind::NumericConversion));
     Ok(())
 }
 

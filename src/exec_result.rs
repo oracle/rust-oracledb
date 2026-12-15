@@ -28,12 +28,11 @@
 // Defines the structures representing execution results.
 //-----------------------------------------------------------------------------
 
-use std::sync::Arc;
-
-use crate::metadata::Metadata;
+use crate::client::ClientRef;
+use crate::error::Error;
 use crate::response::Response;
-use crate::row::DbRow;
 use crate::row::Row;
+use crate::row_sink::DefaultRowSink;
 use crate::statement::CachedStatement;
 
 #[derive(Debug)]
@@ -41,22 +40,22 @@ use crate::statement::CachedStatement;
 /// [Connection::execute()](`crate::Connection::execute()`),
 /// [Connection::execute_named()](`crate::Connection::execute_named()`).
 pub struct ExecResult {
-    column_info: Arc<Vec<Metadata>>,
-    out_bind_data: Option<DbRow>,
-    returned_data: Option<Vec<DbRow>>,
+    out_bind_data: Option<Row>,
+    returned_data: Option<Vec<Row>>,
     rows_affected: u64,
 }
 
 impl ExecResult {
     pub(crate) fn new(
+        client_ref: &ClientRef,
         statement: &CachedStatement,
         resp: &mut Response,
-    ) -> Self {
-        let mut out_bind_data: Option<DbRow> = None;
-        let mut returned_data: Option<Vec<DbRow>> = None;
-        if let Some(rows) = resp.take_rows()
-            && !rows.is_empty()
-        {
+        row_sink: &mut DefaultRowSink,
+    ) -> Result<Self, Error> {
+        let mut out_bind_data: Option<Row> = None;
+        let mut returned_data: Option<Vec<Row>> = None;
+        let rows = row_sink.take_rows(client_ref, true)?;
+        if !rows.is_empty() {
             let row = rows.into_iter().next().unwrap();
             if statement.is_plsql() {
                 out_bind_data = Some(row)
@@ -64,12 +63,11 @@ impl ExecResult {
                 returned_data = Some(row.transpose_arrays())
             }
         }
-        Self {
-            column_info: Arc::new(statement.out_metadata().to_vec()),
+        Ok(Self {
             out_bind_data,
             returned_data,
             rows_affected: resp.get_rowcount(statement),
-        }
+        })
     }
 
     /// Returns the number of rows affected by the execution of the statement.
@@ -82,7 +80,7 @@ impl ExecResult {
     /// transfers ownership of the data to the caller.
     pub fn out_bind_data(&mut self) -> Row {
         if let Some(row) = self.out_bind_data.take() {
-            Row::new(&self.column_info, row)
+            row
         } else {
             Row::new_empty()
         }
@@ -91,11 +89,7 @@ impl ExecResult {
     /// Returns data returned by the database for DML RETURNING statements.
     /// This transfers ownership of the data to the caller.
     pub fn returned_data(&mut self) -> Vec<Row> {
-        if let Some(rows) = self.returned_data.take() {
-            rows.into_iter().map(|r| Row::new(&self.column_info, r)).collect()
-        } else {
-            Vec::new()
-        }
+        self.returned_data.take().unwrap_or_default()
     }
 }
 
@@ -103,24 +97,24 @@ impl ExecResult {
 /// Represents the result returned by the database when calling
 /// [Connection::execute_batch()](`crate::Connection::execute_batch()`).
 pub struct ExecBatchResult {
-    column_info: Arc<Vec<Metadata>>,
-    out_bind_data: Option<Vec<DbRow>>,
-    returned_data: Option<Vec<Vec<DbRow>>>,
+    out_bind_data: Option<Vec<Row>>,
+    returned_data: Option<Vec<Vec<Row>>>,
     num_execs: usize,
     rows_affected: u64,
 }
 
 impl ExecBatchResult {
     pub(crate) fn new(
+        client_ref: &ClientRef,
         statement: &CachedStatement,
         num_execs: usize,
         resp: &mut Response,
-    ) -> Self {
-        let mut out_bind_data: Option<Vec<DbRow>> = None;
-        let mut returned_data: Option<Vec<Vec<DbRow>>> = None;
-        if let Some(rows) = resp.take_rows()
-            && !rows.is_empty()
-        {
+        row_sink: &mut DefaultRowSink,
+    ) -> Result<Self, Error> {
+        let mut out_bind_data: Option<Vec<Row>> = None;
+        let mut returned_data: Option<Vec<Vec<Row>>> = None;
+        let rows = row_sink.take_rows(client_ref, true)?;
+        if !rows.is_empty() {
             if statement.is_plsql() {
                 out_bind_data = Some(rows);
             } else if statement.is_dml_returning() {
@@ -129,13 +123,12 @@ impl ExecBatchResult {
                 );
             }
         }
-        Self {
-            column_info: Arc::new(statement.out_metadata().to_vec()),
+        Ok(Self {
             out_bind_data,
             returned_data,
             num_execs,
             rows_affected: resp.get_rowcount(statement),
-        }
+        })
     }
 
     /// Returns the number of rows affected by the execution of the statement.
@@ -148,7 +141,7 @@ impl ExecBatchResult {
     /// transfers ownership of the returned data to the caller.
     pub fn out_bind_data(&mut self) -> Vec<Row> {
         if let Some(rows) = self.out_bind_data.take() {
-            rows.into_iter().map(|r| Row::new(&self.column_info, r)).collect()
+            rows
         } else {
             std::iter::repeat_with(Row::new_empty)
                 .take(self.num_execs)
@@ -159,15 +152,8 @@ impl ExecBatchResult {
     /// Returns data returned by the database for DML RETURNING statements.
     /// This transfers ownership of the data to the caller.
     pub fn returned_data(&mut self) -> Vec<Vec<Row>> {
-        if let Some(rows_of_rows) = self.returned_data.take() {
-            rows_of_rows
-                .into_iter()
-                .map(|rows| {
-                    rows.into_iter()
-                        .map(|r| Row::new(&self.column_info, r))
-                        .collect()
-                })
-                .collect()
+        if let Some(rows) = self.returned_data.take() {
+            rows
         } else {
             std::iter::repeat_with(Vec::<Row>::new)
                 .take(self.num_execs)

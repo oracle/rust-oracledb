@@ -43,7 +43,7 @@ use crate::constants;
 use crate::error::Error;
 use crate::metadata::Metadata;
 use crate::read_buffer::ReadBuffer;
-use crate::response::Response;
+use crate::row_sink::RowSink;
 
 #[derive(Clone)]
 pub(crate) struct CachedStatement {
@@ -199,10 +199,10 @@ impl CachedStatement {
     /// Creates a clone of the statement with the specified options.
     pub(crate) fn clone_with_options(
         &self,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> Self {
         let mut cloned = self.clone();
-        cloned.options = options.clone();
+        cloned.options = options;
         cloned
     }
 
@@ -210,7 +210,7 @@ impl CachedStatement {
     pub(crate) fn create_empty(
         sql: String,
         is_nested: bool,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> Self {
         let is_query = sql.is_empty();
         Self {
@@ -230,7 +230,7 @@ impl CachedStatement {
             out_metadata: Vec::new(),
             cache_slot_num: 0,
             is_nested,
-            options: options.clone(),
+            options,
         }
     }
 
@@ -241,16 +241,18 @@ impl CachedStatement {
 
     /// Deserializes a nested cursor statement from a database response.
     pub(crate) fn from_cursor_response(
-        resp: &mut Response,
         buf: &mut ReadBuffer,
         client: &Client,
         is_nested: bool,
-        options: &StatementOptions,
+        row_sink: &mut impl RowSink,
     ) -> Result<Self, Error> {
-        let mut statement =
-            Self::create_empty(String::new(), is_nested, options);
+        let mut statement = Self::create_empty(
+            String::new(),
+            is_nested,
+            StatementOptions::new(),
+        );
         let _length = buf.read_u8()?;
-        statement.populate_from_describe_info(client, resp, buf)?;
+        statement.populate_from_describe_info(client, buf, row_sink)?;
         statement.set_cursor_id(buf.read_ub2()?);
         Ok(statement)
     }
@@ -304,7 +306,7 @@ impl CachedStatement {
     /// Creates a new statement from the provided SQL.
     pub(crate) fn new(
         sql: &str,
-        options: &StatementOptions,
+        options: StatementOptions,
     ) -> Result<Self, Error> {
         let mut statement = Self::create_empty(sql.into(), false, options);
         sql_parser::SqlParser::new(sql).parse(&mut statement)?;
@@ -326,18 +328,13 @@ impl CachedStatement {
         &self.out_metadata
     }
 
-    /// Returns mutable metadata for out variables.
-    pub(crate) fn out_metadata_mut(&mut self) -> &mut [Metadata] {
-        &mut self.out_metadata
-    }
-
     /// Populates statement metadata from the describe info returned by the
     /// database.
     pub(crate) fn populate_from_describe_info(
         &mut self,
         client: &Client,
-        resp: &mut Response,
         buf: &mut ReadBuffer,
+        row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
         buf.read_ub4()?; // max row size
         let num_columns = buf.read_ub4()?;
@@ -346,7 +343,7 @@ impl CachedStatement {
         }
         self.out_metadata.clear();
         for _ in 0..num_columns {
-            let mut metadata = Metadata::from_buf(buf, client)?;
+            let mut metadata = Metadata::from_buf(buf, client, row_sink)?;
             if metadata.requires_define() {
                 self.requires_define = true;
                 self.no_prefetch = true;
@@ -362,7 +359,6 @@ impl CachedStatement {
         let _dcbmnpr = buf.read_ub4()?;
         let _dcbmxpr = buf.read_ub4()?;
         let _dcbqcky = buf.read_bytes_with_double_length()?;
-        resp.set_num_columns(self.out_metadata.len());
         Ok(())
     }
 

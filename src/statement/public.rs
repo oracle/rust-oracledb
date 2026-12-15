@@ -36,6 +36,7 @@ use super::CachedStatement;
 #[cfg(feature = "arrow")]
 use crate::arrow;
 use crate::bind_params::BindParameters;
+use crate::client::Client;
 use crate::client::ClientRef;
 use crate::cursor::Cursor;
 use crate::db_value::ToDbValue;
@@ -44,8 +45,9 @@ use crate::exec_result::ExecBatchResult;
 use crate::exec_result::ExecResult;
 use crate::metadata::Metadata;
 use crate::response::Response;
-use crate::row::DbRow;
 use crate::row::Row;
+use crate::row_sink::DefaultRowSink;
+use crate::row_sink::RowSink;
 
 /// Represents SQL statements that can be executed with various options.
 pub struct Statement {
@@ -55,16 +57,40 @@ pub struct Statement {
 }
 
 impl Statement {
+    /// Returns the client reference.
+    pub(crate) fn client_ref(&self) -> &ClientRef {
+        &self.client_ref
+    }
+
     /// Gets the response to a fetch.
     pub(crate) fn fetch(
         &mut self,
-        last_row: Option<DbRow>,
+        row_sink: &mut impl RowSink,
     ) -> Result<Response, Error> {
         self.client_ref.lock()?.fetch(
             &mut self.statement,
             &self.client_ref,
-            last_row,
+            row_sink,
         )
+    }
+
+    /// Fetches all rows from the statement and returns them. Once the fetch is
+    /// completed, the statement is returned to the cache. This is only used
+    /// internally.
+    pub(crate) fn fetch_all_rows(
+        &mut self,
+        client: &mut Client,
+        row_sink: &mut impl RowSink,
+    ) -> Result<Vec<Row>, Error> {
+        let result = client.fetch_all_rows(
+            &self.client_ref,
+            &mut self.statement,
+            BindParameters::default(),
+            row_sink,
+        );
+        self.return_on_drop = false;
+        client.return_statement(&self.statement);
+        result
     }
 
     /// Gets the response to the execution of a statement. At this point binds
@@ -73,25 +99,16 @@ impl Statement {
     pub(crate) fn get_execute_response(
         &mut self,
         params: BindParameters,
+        row_sink: &mut impl RowSink,
         parse_only: bool,
     ) -> Result<Response, Error> {
         self.client_ref.lock()?.execute(
             &mut self.statement,
             &self.client_ref,
             params,
+            row_sink,
             parse_only,
         )
-    }
-
-    /// Transfers the cached statement; the caller must return it to the client.
-    pub(crate) fn into_cached_statement(mut self) -> CachedStatement {
-        let empty = CachedStatement::create_empty(
-            String::new(),
-            false,
-            self.statement.options(),
-        );
-        self.return_on_drop = false;
-        std::mem::replace(&mut self.statement, empty)
     }
 
     /// Creates a new public facing statement from the internal cached
@@ -124,7 +141,11 @@ impl Statement {
     /// Note that DDL statements will also result in execution.
     pub fn ensure_fully_parsed(&mut self) -> Result<(), Error> {
         if !self.is_fully_parsed() {
-            self.get_execute_response(BindParameters::default(), true)?;
+            self.get_execute_response(
+                BindParameters::default(),
+                &mut DefaultRowSink::new(),
+                true,
+            )?;
         }
         Ok(())
     }
@@ -138,8 +159,15 @@ impl Statement {
     ) -> Result<ExecResult, Error> {
         let bind_params = params.into();
         self.statement.check_binds(&bind_params)?;
-        let mut response = self.get_execute_response(bind_params, false)?;
-        Ok(ExecResult::new(&self.statement, &mut response))
+        let mut row_sink = DefaultRowSink::new();
+        let mut response =
+            self.get_execute_response(bind_params, &mut row_sink, false)?;
+        ExecResult::new(
+            &self.client_ref,
+            &self.statement,
+            &mut response,
+            &mut row_sink,
+        )
     }
 
     /// Executes a SQL statement against the database multiple times in one
@@ -148,11 +176,19 @@ impl Statement {
         &mut self,
         params: impl Into<BindParameters<'params>>,
     ) -> Result<ExecBatchResult, Error> {
-        let bind_params = params.into();
-        self.statement.check_binds(&bind_params)?;
-        let num_execs = bind_params.num_rows();
-        let mut response = self.get_execute_response(bind_params, false)?;
-        Ok(ExecBatchResult::new(&self.statement, num_execs, &mut response))
+        let params = params.into();
+        self.statement.check_binds(&params)?;
+        let num_execs = params.num_rows();
+        let mut row_sink = DefaultRowSink::new();
+        let mut response =
+            self.get_execute_response(params, &mut row_sink, false)?;
+        ExecBatchResult::new(
+            &self.client_ref,
+            &self.statement,
+            num_execs,
+            &mut response,
+            &mut row_sink,
+        )
     }
 
     /// Executes the statement with the given named parameters and returns an
@@ -164,8 +200,15 @@ impl Statement {
     ) -> Result<ExecResult, Error> {
         let bind_params = named_params.into();
         self.statement.check_binds(&bind_params)?;
-        let mut response = self.get_execute_response(bind_params, false)?;
-        Ok(ExecResult::new(&self.statement, &mut response))
+        let mut row_sink = DefaultRowSink::new();
+        let mut response =
+            self.get_execute_response(bind_params, &mut row_sink, false)?;
+        ExecResult::new(
+            &self.client_ref,
+            &self.statement,
+            &mut response,
+            &mut row_sink,
+        )
     }
 
     /// Returns whether or not the statement is a DDL statement.
@@ -217,9 +260,8 @@ impl Statement {
     ) -> Result<Cursor, Error> {
         let bind_params = params.into();
         self.statement.check_binds(&bind_params)?;
-        let response = self.get_execute_response(bind_params, false)?;
-        let mut cursor = Cursor::new(self);
-        cursor.set_from_initial_response(response);
+        let mut cursor = Cursor::new(self)?;
+        cursor.execute(bind_params)?;
         Ok(cursor)
     }
 
@@ -257,9 +299,8 @@ impl Statement {
     ) -> Result<Cursor, Error> {
         let bind_params = named_params.into();
         self.statement.check_binds(&bind_params)?;
-        let response = self.get_execute_response(bind_params, false)?;
-        let mut cursor = Cursor::new(self);
-        cursor.set_from_initial_response(response);
+        let mut cursor = Cursor::new(self)?;
+        cursor.execute(bind_params)?;
         Ok(cursor)
     }
 

@@ -93,7 +93,7 @@ impl ErrorInfo {
         let db_error = if error_num == 0 {
             None
         } else {
-            let message = buf.read_utf8_with_length()?;
+            let message = buf.read_bytes_with_length()?.into_string()?;
             Some(DbError {
                 code: error_num as usize,
                 offset: error_pos as usize,

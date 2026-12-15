@@ -43,6 +43,7 @@ use crate::lob::PendingLobData;
 use crate::metadata::Metadata;
 use crate::read_buffer::FromBuf;
 use crate::read_buffer::ReadBuffer;
+use crate::read_buffer::WireBytes;
 use crate::row::ColumnData;
 use crate::row::DbRow;
 use crate::row::Row;
@@ -565,9 +566,7 @@ impl PendingDbObject {
         if size == 0 {
             Ok(None)
         } else {
-            Ok(Some(Self {
-                bytes: buf.read_bytes_with_length()?.into_owned(),
-            }))
+            Ok(Some(Self { bytes: buf.read_bytes_with_length()?.into_vec() }))
         }
     }
 
@@ -577,8 +576,8 @@ impl PendingDbObject {
         db_object_type: &Arc<DbObjectType>,
         client_ref: &ClientRef,
     ) -> Result<DbValue, Error> {
-        let mut buf = DbObjectReadBuffer::new(&self.bytes, client_ref);
-        buf.decode_image(db_object_type)
+        let mut buf = DbObjectReadBuffer::new(&self.bytes);
+        buf.decode_image(db_object_type, client_ref)
     }
 }
 
@@ -805,17 +804,17 @@ impl DbObjectWriteBuffer {
     }
 }
 
-struct DbObjectReadBuffer<'a> {
-    buf: ReadBuffer,
-    client_ref: &'a ClientRef,
+struct DbObjectReadBuffer<'buf> {
+    buf: ReadBuffer<'buf>,
 }
 
-impl DbObjectReadBuffer<'_> {
+impl<'buf> DbObjectReadBuffer<'buf> {
     /// Decodes object attributes or collection values and associative-array
     /// indices.
     fn decode_body(
         &mut self,
         db_object_type: &Arc<DbObjectType>,
+        client_ref: &ClientRef,
     ) -> Result<DbValue, Error> {
         let mut values = Vec::new();
         if db_object_type.is_collection() {
@@ -827,7 +826,11 @@ impl DbObjectReadBuffer<'_> {
                 if db_object_type.is_associative_array() {
                     indices.push(self.buf.read_u32be()? as i32);
                 }
-                values.push(self.decode_value(db_object_type, metadata)?);
+                values.push(self.decode_value(
+                    db_object_type,
+                    metadata,
+                    client_ref,
+                )?);
             }
             if db_object_type.is_associative_array() {
                 Ok(DbValue::AssociativeArray(AssociativeArray::new(
@@ -848,7 +851,11 @@ impl DbObjectReadBuffer<'_> {
             }
         } else {
             for metadata in db_object_type.attributes() {
-                values.push(self.decode_value(db_object_type, metadata)?);
+                values.push(self.decode_value(
+                    db_object_type,
+                    metadata,
+                    client_ref,
+                )?);
             }
             let row = Row::new(
                 db_object_type.shared_attributes(),
@@ -863,6 +870,7 @@ impl DbObjectReadBuffer<'_> {
     fn decode_image(
         &mut self,
         db_object_type: &Arc<DbObjectType>,
+        client_ref: &ClientRef,
     ) -> Result<DbValue, Error> {
         let flags = self.buf.read_u8()?;
         let _image_version = self.buf.read_u8()?;
@@ -876,7 +884,7 @@ impl DbObjectReadBuffer<'_> {
             let length = self.read_length()?;
             let _prefix_seg = self.buf.read_bytes(length)?;
         }
-        self.decode_body(db_object_type)
+        self.decode_body(db_object_type, client_ref)
     }
 
     /// Decodes a single value from the image.
@@ -884,8 +892,8 @@ impl DbObjectReadBuffer<'_> {
         &mut self,
         db_object_type: &Arc<DbObjectType>,
         metadata: &Metadata,
+        client_ref: &ClientRef,
     ) -> Result<Option<DbValue>, Error> {
-        let client_ref = self.client_ref;
         let marker = self.peek_u8()?;
         let typ = metadata.db_type();
         if let Some(child_db_object_type) = metadata.db_object_type() {
@@ -899,15 +907,16 @@ impl DbObjectReadBuffer<'_> {
                 return Ok(None);
             }
             if has_image {
-                let mut child_buf = DbObjectReadBuffer::new(
-                    self.read_bytes_with_length()?,
-                    client_ref,
-                );
+                let child_bytes = self.read_bytes_with_length()?;
+                let mut child_buf = DbObjectReadBuffer::new(&child_bytes);
                 return Ok(Some(
-                    child_buf.decode_image(child_db_object_type)?,
+                    child_buf
+                        .decode_image(child_db_object_type, client_ref)?,
                 ));
             } else {
-                return Ok(Some(self.decode_body(child_db_object_type)?));
+                return Ok(Some(
+                    self.decode_body(child_db_object_type, client_ref)?,
+                ));
             }
         }
         if marker == 0 || marker == constants::TTC_NULL_LENGTH_INDICATOR {
@@ -924,10 +933,10 @@ impl DbObjectReadBuffer<'_> {
                 let charset = metadata.charset_id();
                 let value = match charset {
                     crate::constants::CHARSET_ID_UTF8 => {
-                        String::from_utf8(bytes.to_vec())?
+                        bytes.into_string()?
                     }
                     crate::constants::CHARSET_ID_UTF16 => {
-                        crate::utils::utf16be_bytes_to_string(bytes)?
+                        crate::utils::utf16be_bytes_to_string(&bytes)?
                     }
                     _ => {
                         return Err(Error::not_implemented(format!(
@@ -939,7 +948,7 @@ impl DbObjectReadBuffer<'_> {
             }
             crate::DB_TYPE_RAW => DbValue::Bytes(bytes.to_vec()),
             crate::DB_TYPE_NUMBER => {
-                DbValue::Number(crate::OracleNumber::from_buf(bytes))
+                DbValue::Number(crate::OracleNumber::from_buf(&bytes))
             }
             crate::DB_TYPE_BINARY_INTEGER => {
                 let value =
@@ -947,17 +956,17 @@ impl DbObjectReadBuffer<'_> {
                 DbValue::Number(value.to_string().parse()?)
             }
             crate::DB_TYPE_BINARY_FLOAT => {
-                DbValue::BinaryFloat(f32::from_buf(bytes))
+                DbValue::BinaryFloat(f32::from_buf(&bytes))
             }
             crate::DB_TYPE_BINARY_DOUBLE => {
-                DbValue::BinaryDouble(f64::from_buf(bytes))
+                DbValue::BinaryDouble(f64::from_buf(&bytes))
             }
-            crate::DB_TYPE_BOOLEAN => DbValue::Boolean(bool::from_buf(bytes)),
+            crate::DB_TYPE_BOOLEAN => DbValue::Boolean(bool::from_buf(&bytes)),
             crate::DB_TYPE_INTERVAL_DS => {
-                DbValue::IntervalDS(crate::OracleIntervalDS::from_buf(bytes))
+                DbValue::IntervalDS(crate::OracleIntervalDS::from_buf(&bytes))
             }
             crate::DB_TYPE_INTERVAL_YM => {
-                DbValue::IntervalYM(crate::OracleIntervalYM::from_buf(bytes))
+                DbValue::IntervalYM(crate::OracleIntervalYM::from_buf(&bytes))
             }
             value if value.is_date_type() => {
                 if bytes.len() == 13 && bytes[11] & 0x80 != 0 {
@@ -965,7 +974,7 @@ impl DbObjectReadBuffer<'_> {
                         "object timestamp with a time zone region",
                     ));
                 }
-                DbValue::Timestamp(crate::OracleTimestamp::from_buf(bytes))
+                DbValue::Timestamp(crate::OracleTimestamp::from_buf(&bytes))
             }
             crate::DB_TYPE_CLOB
             | crate::DB_TYPE_NCLOB
@@ -973,7 +982,7 @@ impl DbObjectReadBuffer<'_> {
             | crate::DB_TYPE_BFILE => DbValue::Lob(Lob::new(
                 client_ref.clone(),
                 typ,
-                PendingLobData::from_locator(bytes.to_vec()),
+                PendingLobData::from_locator(bytes.into_vec()),
             )),
             _ => return Err(Error::unsupported_db_type(typ)),
         };
@@ -981,11 +990,8 @@ impl DbObjectReadBuffer<'_> {
     }
 
     /// Creates a new buffer for reading database object and collections.
-    fn new<'a>(
-        data: &[u8],
-        client_ref: &'a ClientRef,
-    ) -> DbObjectReadBuffer<'a> {
-        DbObjectReadBuffer { buf: ReadBuffer::from_bytes(data), client_ref }
+    fn new(data: &'buf [u8]) -> Self {
+        Self { buf: ReadBuffer::new(data) }
     }
 
     /// Peeks at the next byte without advancing the reader.
@@ -997,7 +1003,7 @@ impl DbObjectReadBuffer<'_> {
     }
 
     /// Reads bytes prefixed by an object-image length.
-    fn read_bytes_with_length(&mut self) -> Result<&[u8], Error> {
+    fn read_bytes_with_length(&mut self) -> Result<WireBytes<'buf>, Error> {
         let length = self.read_length()?;
         self.buf.read_bytes(length)
     }

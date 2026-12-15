@@ -39,6 +39,7 @@ use crate::ora_type::OracleIntervalDS;
 use crate::read_buffer::FromBuf;
 use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
+use crate::row_sink::RowSink;
 use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
 
@@ -845,13 +846,14 @@ impl Message for DataTypesMessage {
         _client: &Client,
         resp: &mut Response,
         buf: &mut ReadBuffer,
+        _row_sink: &mut impl RowSink,
         ttc_message_type: u8,
     ) -> Result<(), Error> {
         if ttc_message_type != constants::TTC_MSG_TYPE_DATA_TYPES {
             return Err(resp.unknown_ttc_message_type(buf, ttc_message_type));
         }
         self.db_timezone_offset = OracleIntervalDS::from_buf(
-            buf.read_bytes(constants::ORA_TYPE_SIZE_INTERVAL_DS)?,
+            &buf.read_bytes(constants::ORA_TYPE_SIZE_INTERVAL_DS)?,
         );
         loop {
             let data_type = buf.read_u16be()?;
@@ -879,6 +881,7 @@ impl Message for DataTypesMessage {
         &mut self,
         client: &mut Client,
         _resp: &mut Response,
+        _row_sink: &mut impl RowSink,
     ) -> Result<(), Error> {
         client.set_db_timezone_offset(self.db_timezone_offset);
         Ok(())
