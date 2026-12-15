@@ -873,7 +873,7 @@ impl Client {
         &self,
     ) -> Result<chrono::Duration, Error> {
         if self.db_timezone_offset.days() != 0 {
-            Err(Error::not_implemented("named database time zone".to_string()))
+            Err(Error::not_implemented("named database time zone"))
         } else {
             let offset = self.db_timezone_offset;
             Ok(chrono::Duration::hours(offset.hours().into())

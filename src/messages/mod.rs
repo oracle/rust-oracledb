@@ -83,8 +83,7 @@ pub(crate) trait Message {
         _resp: &mut Response,
         _buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
-        let feature = "deserializing describe info".to_string();
-        Err(Error::not_implemented(feature))
+        Err(Error::not_implemented("deserializing describe info"))
     }
 
     /// Deserializes a TTC I/O vector message.
@@ -94,8 +93,7 @@ pub(crate) trait Message {
         _resp: &mut Response,
         _buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
-        let feature = "deserializing IO vector".to_string();
-        Err(Error::not_implemented(feature))
+        Err(Error::not_implemented("deserializing IO vector"))
     }
 
     /// Deserializes a TTC LOB data message.
@@ -105,8 +103,7 @@ pub(crate) trait Message {
         _resp: &mut Response,
         _buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
-        let feature = "deserializing LOB data".to_string();
-        Err(Error::not_implemented(feature))
+        Err(Error::not_implemented("deserializing LOB data"))
     }
 
     /// Deserializes a TTC return parameters message.
@@ -116,8 +113,7 @@ pub(crate) trait Message {
         _resp: &mut Response,
         _buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
-        let feature = "deserializing renegotiation".to_string();
-        Err(Error::not_implemented(feature))
+        Err(Error::not_implemented("deserializing renegotiation"))
     }
 
     /// Deserializes a TTC return parameters message.
@@ -127,8 +123,7 @@ pub(crate) trait Message {
         _resp: &mut Response,
         _buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
-        let feature = "deserializing return parameters".to_string();
-        Err(Error::not_implemented(feature))
+        Err(Error::not_implemented("deserializing return parameters"))
     }
 
     /// Deserializes a TTC row data message.
@@ -138,8 +133,7 @@ pub(crate) trait Message {
         _resp: &mut Response,
         _buf: &mut ReadBuffer,
     ) -> Result<(), Error> {
-        let feature = "deserializing row data".to_string();
-        Err(Error::not_implemented(feature))
+        Err(Error::not_implemented("deserializing row data"))
     }
 
     /// Deserializes a TTC row header message.

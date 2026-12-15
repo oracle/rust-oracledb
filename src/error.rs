@@ -759,8 +759,8 @@ impl Error {
         Error::new(ErrorKind::NotConnected, None)
     }
 
-    pub(crate) fn not_implemented(feature: String) -> Error {
-        Error::new(ErrorKind::NotImplemented(feature), None)
+    pub(crate) fn not_implemented(feature: impl Into<String>) -> Error {
+        Error::new(ErrorKind::NotImplemented(feature.into()), None)
     }
 
     pub(crate) fn operation_not_supported_on_bfile() -> Error {

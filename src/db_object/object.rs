@@ -869,7 +869,7 @@ impl DbObjectReadBuffer<'_> {
         let _image_size = self.read_length()?;
         if flags & TTC_OBJ_IS_DEGENERATE != 0 {
             return Err(Error::not_implemented(
-                "database object stored in a LOB".into(),
+                "database object stored in a LOB",
             ));
         }
         if flags & TTC_OBJ_NO_PREFIX_SEG == 0 {
@@ -962,7 +962,7 @@ impl DbObjectReadBuffer<'_> {
             value if value.is_date_type() => {
                 if bytes.len() == 13 && bytes[11] & 0x80 != 0 {
                     return Err(Error::not_implemented(
-                        "object timestamp with a time zone region".into(),
+                        "object timestamp with a time zone region",
                     ));
                 }
                 DbValue::Timestamp(crate::OracleTimestamp::from_buf(bytes))
@@ -972,7 +972,8 @@ impl DbObjectReadBuffer<'_> {
             | crate::DB_TYPE_BLOB
             | crate::DB_TYPE_BFILE => DbValue::Lob(Lob::new(
                 client_ref.clone(),
-                PendingLobData::from_locator(typ, bytes.to_vec()),
+                typ,
+                PendingLobData::from_locator(bytes.to_vec()),
             )),
             _ => return Err(Error::unsupported_db_type(typ)),
         };

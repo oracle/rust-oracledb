@@ -99,7 +99,7 @@ impl ConnectMessage<'_> {
         let flags1: u8 = buf.read_u8()?;
         if flags1 & NSI_NA_REQUIRED != 0 {
             return Err(Error::not_implemented(
-                "Native Network Encryption and Data Integrity".to_string(),
+                "Native Network Encryption and Data Integrity",
             ));
         }
         buf.read_bytes(9)?;

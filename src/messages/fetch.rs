@@ -43,12 +43,12 @@ pub struct FetchMessage<'statement> {
     last_row: Option<DbRow>,
 }
 
-impl FetchMessage<'_> {
-    pub fn new<'statement>(
+impl<'statement> FetchMessage<'statement> {
+    pub fn new(
         statement: &'statement mut CachedStatement,
         last_row: Option<DbRow>,
-    ) -> FetchMessage<'statement> {
-        FetchMessage { statement, last_row }
+    ) -> Self {
+        Self { statement, last_row }
     }
 }
 

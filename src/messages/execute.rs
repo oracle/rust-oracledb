@@ -56,7 +56,7 @@ pub struct ExecuteMessage<'statement, 'params> {
     params: BindParameters<'params>,
 }
 
-impl ExecuteMessage<'_, '_> {
+impl<'statement, 'params> ExecuteMessage<'statement, 'params> {
     /// Writes bind metadata to the buffer.
     fn write_bind_metadata(&self, client: &Client, buf: &mut WriteBuffer) {
         for bind_info in self.statement.binds() {
@@ -299,12 +299,12 @@ impl ExecuteMessage<'_, '_> {
     }
 
     /// Creates a new execute message.
-    pub(crate) fn new<'statement, 'params>(
+    pub(crate) fn new(
         statement: &'statement mut CachedStatement,
         params: BindParameters<'params>,
         parse_only: bool,
-    ) -> ExecuteMessage<'statement, 'params> {
-        ExecuteMessage {
+    ) -> Self {
+        Self {
             parse_only,
             scroll_operation: false,
             batch_errors: false,

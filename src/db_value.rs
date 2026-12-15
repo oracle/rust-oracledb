@@ -122,9 +122,11 @@ impl PendingDbValue {
             Self::Cursor(statement) => Ok(DbValue::Cursor(Box::new(
                 Cursor::new(Statement::new(client_ref.clone(), statement)),
             ))),
-            Self::Lob(data) => {
-                Ok(DbValue::Lob(Lob::new(client_ref.clone(), data)))
-            }
+            Self::Lob(data) => Ok(DbValue::Lob(Lob::new(
+                client_ref.clone(),
+                metadata.db_type(),
+                data,
+            ))),
         }
     }
 }
