@@ -136,10 +136,9 @@ impl Statement {
         &mut self,
         params: &[&dyn ToDbValue],
     ) -> Result<ExecResult, Error> {
-        let binding = [params];
-        let params: BindParameters = binding.as_slice().into();
-        self.statement.check_binds(&params)?;
-        let mut response = self.get_execute_response(params, false)?;
+        let bind_params = params.into();
+        self.statement.check_binds(&bind_params)?;
+        let mut response = self.get_execute_response(bind_params, false)?;
         Ok(ExecResult::new(&self.statement, &mut response))
     }
 
@@ -149,10 +148,10 @@ impl Statement {
         &mut self,
         params: impl Into<BindParameters<'params>>,
     ) -> Result<ExecBatchResult, Error> {
-        let params = params.into();
-        self.statement.check_binds(&params)?;
-        let num_execs = params.num_rows();
-        let mut response = self.get_execute_response(params, false)?;
+        let bind_params = params.into();
+        self.statement.check_binds(&bind_params)?;
+        let num_execs = bind_params.num_rows();
+        let mut response = self.get_execute_response(bind_params, false)?;
         Ok(ExecBatchResult::new(&self.statement, num_execs, &mut response))
     }
 
@@ -163,11 +162,9 @@ impl Statement {
         &mut self,
         named_params: &[(&str, &dyn ToDbValue)],
     ) -> Result<ExecResult, Error> {
-        let checked_params = self.statement.check_named_binds(named_params)?;
-        let binding = [checked_params.as_slice()];
-        let params: BindParameters = binding.as_slice().into();
-        self.statement.check_binds(&params)?;
-        let mut response = self.get_execute_response(params, false)?;
+        let bind_params = named_params.into();
+        self.statement.check_binds(&bind_params)?;
+        let mut response = self.get_execute_response(bind_params, false)?;
         Ok(ExecResult::new(&self.statement, &mut response))
     }
 
@@ -218,8 +215,7 @@ impl Statement {
         mut self,
         params: &[&dyn ToDbValue],
     ) -> Result<Cursor, Error> {
-        let binding = [params];
-        let bind_params: BindParameters = binding.as_slice().into();
+        let bind_params = params.into();
         self.statement.check_binds(&bind_params)?;
         let response = self.get_execute_response(bind_params, false)?;
         let mut cursor = Cursor::new(self);
@@ -247,9 +243,9 @@ impl Statement {
         mut self,
         params: impl Into<BindParameters<'params>>,
     ) -> Result<arrow::ArrowBatchReader<'params>, Error> {
-        let params = params.into();
-        self.statement.check_binds(&params)?;
-        arrow::ArrowBatchReader::new(self, params)
+        let bind_params = params.into();
+        self.statement.check_binds(&bind_params)?;
+        arrow::ArrowBatchReader::new(self, bind_params)
     }
 
     /// Executes the statement with the given parameters and returns a Cursor
@@ -259,11 +255,9 @@ impl Statement {
         mut self,
         named_params: &[(&str, &dyn ToDbValue)],
     ) -> Result<Cursor, Error> {
-        let checked_params = self.statement.check_named_binds(named_params)?;
-        let binding = [checked_params.as_slice()];
-        let params: BindParameters = binding.as_slice().into();
-        self.statement.check_binds(&params)?;
-        let response = self.get_execute_response(params, false)?;
+        let bind_params = named_params.into();
+        self.statement.check_binds(&bind_params)?;
+        let response = self.get_execute_response(bind_params, false)?;
         let mut cursor = Cursor::new(self);
         cursor.set_from_initial_response(response);
         Ok(cursor)

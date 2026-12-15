@@ -30,6 +30,8 @@
     ``Config::set_password()`` and ``Config::set_new_password()`` in favor of
     [Config::set_credentials()](crate::Config::set_credentials()) and
     [Config::set_new_credentials()](crate::Config::set_new_credentials()).
+1.  Added new variants for [BindParameters](crate::BindParameters) for use with
+    a single row of parameters (named or positional).
 1.  Split ``DbCollection`` into [AssociativeArray](crate::AssociativeArray),
     [Varray](crate::Varray) and [NestedTable](crate::NestedTable), with signed
     keys for associative arrays and unsigned positions for other collections.

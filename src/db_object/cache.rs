@@ -242,10 +242,8 @@ fn execute_named_rows(
 ) -> Result<Vec<Row>, Error> {
     let mut statement =
         client.get_statement(sql, true, &StatementOptions::new())?;
+    let params = named_params.into();
     let result = (|| {
-        let checked_params = statement.check_named_binds(named_params)?;
-        let binding = [checked_params.as_slice()];
-        let params: BindParameters = binding.as_slice().into();
         statement.check_binds(&params)?;
         let response =
             client.execute(&mut statement, client_ref, params, false)?;
@@ -391,7 +389,7 @@ fn lookup_type(
     let mut response = Response::new();
     let mut cursor_statement = None;
     let result = (|| {
-        let named_params = [
+        let params = BindParameters::SingleRowNamed(&[
             ("ret_val", &crate::DB_TYPE_BINARY_INTEGER as &dyn ToDbValue),
             ("full_name", &full_name as &dyn ToDbValue),
             ("oid", &crate::DB_TYPE_RAW as &dyn ToDbValue),
@@ -401,10 +399,7 @@ fn lookup_type(
             ("package_name", &crate::DB_TYPE_VARCHAR as &dyn ToDbValue),
             ("schema", &crate::DB_TYPE_VARCHAR as &dyn ToDbValue),
             ("name", &crate::DB_TYPE_VARCHAR as &dyn ToDbValue),
-        ];
-        let checked_params = statement.check_named_binds(&named_params)?;
-        let binding = [checked_params.as_slice()];
-        let params: BindParameters = binding.as_slice().into();
+        ]);
         statement.check_binds(&params)?;
         response =
             client.execute(&mut statement, client_ref, params, false)?;

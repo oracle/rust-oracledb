@@ -44,6 +44,7 @@ pub(crate) struct BindInfo {
     pub(crate) is_return_bind: bool,
     pub(crate) metadata: Option<Metadata>,
     pub(crate) bind_direction: u8,
+    pub(crate) param_index: usize,
 }
 
 impl BindInfo {
@@ -54,6 +55,7 @@ impl BindInfo {
         &mut self,
         replace: bool,
         value: &dyn ToDbValue,
+        param_index: usize,
         binds_changed: &mut bool,
     ) -> Result<(), Error> {
         if let Some(metadata) = self.metadata.as_ref() {
@@ -66,6 +68,7 @@ impl BindInfo {
             if ok {
                 let max_size = metadata.max_size() as usize;
                 if value.max_size() <= max_size {
+                    self.param_index = param_index;
                     return Ok(());
                 }
             }
@@ -74,6 +77,7 @@ impl BindInfo {
             value.db_type(),
             value.max_size(),
             value.db_object_type(),
+            param_index,
             binds_changed,
         );
         Ok(())
@@ -99,8 +103,10 @@ impl BindInfo {
         db_type: &'static DbType,
         max_size: usize,
         db_object_type: Option<&Arc<DbObjectType>>,
+        param_index: usize,
         binds_changed: &mut bool,
     ) {
+        self.param_index = param_index;
         let matches = if let Some(metadata) = self.metadata.as_ref() {
             let current_max_size = metadata.max_size() as usize;
             metadata.db_type() == db_type
