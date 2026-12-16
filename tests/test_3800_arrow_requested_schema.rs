@@ -43,6 +43,7 @@ use arrow_array::Decimal256Array;
 use arrow_array::Float32Array;
 use arrow_array::Float64Array;
 use arrow_array::Int64Array;
+use arrow_array::IntervalMonthDayNanoArray;
 use arrow_array::LargeBinaryArray;
 use arrow_array::LargeStringArray;
 use arrow_array::StringArray;
@@ -62,6 +63,7 @@ use arrow_array::types::UInt32Type;
 use arrow_array::types::UInt64Type;
 use arrow_schema::DataType;
 use arrow_schema::Field;
+use arrow_schema::IntervalUnit;
 use arrow_schema::Schema;
 use arrow_schema::TimeUnit;
 use rstest::*;
@@ -1060,6 +1062,88 @@ fn test_3826(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     for row in 0..values.len() {
         assert!(!values.is_null(row));
         assert_eq!(values.value(row).to_string(), "1225");
+    }
+    Ok(())
+}
+
+#[rstest]
+/// Fetch Oracle INTERVAL YEAR TO MONTH with a requested Arrow schema.
+#[case::positive("interval '1-2' year(2) to month", Some(14))]
+#[case::negative("interval '-3-6' year(2) to month", Some(-42))]
+#[case::null("cast(null as interval year(2) to month)", None)]
+fn test_3827(
+    conn: oracledb::Connection,
+    #[case] expr: &str,
+    #[case] expected_value: Option<i32>,
+) -> Result<(), oracledb::Error> {
+    let schema = Arc::new(Schema::new(vec![Field::new(
+        "REQUESTED_YM",
+        DataType::Interval(IntervalUnit::MonthDayNano),
+        true,
+    )]));
+    let sql = format!("select {expr} from dual");
+    let batch = conn
+        .statement(&sql)?
+        .with_requested_schema(schema.clone())
+        .build()?
+        .query_arrow(oracledb::BindParameters::default())?;
+    assert_eq!(batch.schema(), schema);
+    assert_eq!(batch.num_rows(), 1);
+    let values = batch
+        .column(0)
+        .as_any()
+        .downcast_ref::<IntervalMonthDayNanoArray>()
+        .unwrap();
+    if let Some(expected_months) = expected_value {
+        assert_eq!(values.value(0).months, expected_months);
+        assert_eq!(values.value(0).days, 0);
+        assert_eq!(values.value(0).nanoseconds, 0);
+    } else {
+        assert!(values.is_null(0));
+    }
+    Ok(())
+}
+
+#[rstest]
+/// Fetch Oracle INTERVAL DAY TO SECOND with a requested Arrow schema.
+#[case::positive(
+    "interval '2 03:04:05.000000006' day(2) to second(9)",
+    Some((2, 11_045_000_000_006))
+)]
+#[case::positive(
+    "interval '-5 02:03:04.987654321' day(2) to second(9)",
+    Some((-5, -7_384_987_654_321))
+)]
+#[case::null("cast(null as interval day(2) to second(9))", None)]
+fn test_3828(
+    conn: oracledb::Connection,
+    #[case] expr: &str,
+    #[case] expected_value: Option<(i32, i64)>,
+) -> Result<(), oracledb::Error> {
+    let schema = Arc::new(Schema::new(vec![Field::new(
+        "REQUESTED_DS",
+        DataType::Interval(IntervalUnit::MonthDayNano),
+        true,
+    )]));
+    let sql = format!("select {expr} from dual");
+    let batch = conn
+        .statement(&sql)?
+        .with_requested_schema(schema.clone())
+        .build()?
+        .query_arrow(oracledb::BindParameters::default())?;
+    assert_eq!(batch.schema(), schema);
+    assert_eq!(batch.num_rows(), 1);
+    let values = batch
+        .column(0)
+        .as_any()
+        .downcast_ref::<IntervalMonthDayNanoArray>()
+        .unwrap();
+    if let Some((expected_days, expected_nanoseconds)) = expected_value {
+        assert_eq!(values.value(0).months, 0);
+        assert_eq!(values.value(0).days, expected_days);
+        assert_eq!(values.value(0).nanoseconds, expected_nanoseconds);
+    } else {
+        assert!(values.is_null(0));
     }
     Ok(())
 }

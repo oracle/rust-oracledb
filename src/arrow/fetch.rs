@@ -48,6 +48,7 @@ use arrow_array::builder::Int8Builder;
 use arrow_array::builder::Int16Builder;
 use arrow_array::builder::Int32Builder;
 use arrow_array::builder::Int64Builder;
+use arrow_array::builder::IntervalMonthDayNanoBuilder;
 use arrow_array::builder::LargeBinaryBuilder;
 use arrow_array::builder::LargeStringBuilder;
 use arrow_array::builder::PrimitiveBuilder;
@@ -63,11 +64,14 @@ use arrow_array::builder::UInt64Builder;
 use arrow_array::types::ByteArrayType;
 use arrow_array::types::Decimal128Type;
 use arrow_array::types::Decimal256Type;
+use arrow_array::types::IntervalMonthDayNano;
+use arrow_array::types::IntervalMonthDayNanoType;
 use arrow_array::types::validate_decimal_precision_and_scale;
 use arrow_schema::ArrowError;
 use arrow_schema::DataType;
 use arrow_schema::Field;
 use arrow_schema::FieldRef;
+use arrow_schema::IntervalUnit;
 use arrow_schema::Schema;
 use arrow_schema::SchemaRef;
 use arrow_schema::TimeUnit;
@@ -80,6 +84,8 @@ use crate::db_object::DbObjectType;
 use crate::db_object::DbObjectTypeIdentity;
 use crate::error::Error;
 use crate::metadata::Metadata;
+use crate::ora_type::OracleIntervalDS;
+use crate::ora_type::OracleIntervalYM;
 use crate::ora_type::OracleNumber;
 use crate::ora_type::OracleTimestamp;
 use crate::read_buffer::FromBuf;
@@ -275,6 +281,10 @@ fn default_type(col: &Metadata) -> Result<DataType, Error> {
         match col.db_type().ora_type_num {
             constants::ORA_TYPE_NUM_BINARY_DOUBLE => Ok(DataType::Float64),
             constants::ORA_TYPE_NUM_BINARY_FLOAT => Ok(DataType::Float32),
+            constants::ORA_TYPE_NUM_INTERVAL_DS
+            | constants::ORA_TYPE_NUM_INTERVAL_YM => {
+                Ok(DataType::Interval(IntervalUnit::MonthDayNano))
+            }
             constants::ORA_TYPE_NUM_BOOLEAN => Ok(DataType::Boolean),
             constants::ORA_TYPE_NUM_NUMBER => {
                 let precision = col.precision();
@@ -340,6 +350,10 @@ fn validate_fetch_type(column: &Metadata, field: &Field) -> Result<(), Error> {
         matches!(data_type, DataType::Binary | DataType::LargeBinary)
     } else if db_type == crate::DB_TYPE_BOOLEAN {
         matches!(data_type, DataType::Boolean)
+    } else if db_type == crate::DB_TYPE_INTERVAL_DS
+        || db_type == crate::DB_TYPE_INTERVAL_YM
+    {
+        matches!(data_type, DataType::Interval(IntervalUnit::MonthDayNano))
     } else if db_type.is_date_type() {
         matches!(data_type, DataType::Timestamp(_, _))
     } else if db_type.is_string_type() {
@@ -514,6 +528,7 @@ enum ColumnBuilder {
     Int16(Int16Builder),
     Int32(Int32Builder),
     Int64(Int64Builder),
+    IntervalMonthDayNano(IntervalMonthDayNanoBuilder),
     LargeBinary(LargeBinaryBuilder),
     LargeString(LargeStringBuilder),
     String(StringBuilder),
@@ -558,6 +573,10 @@ impl ColumnBuilder {
             (Self::Int16(b), ArrowValue::Int16(v)) => b.append_value(*v),
             (Self::Int32(b), ArrowValue::Int32(v)) => b.append_value(*v),
             (Self::Int64(b), ArrowValue::Int64(v)) => b.append_value(*v),
+            (
+                Self::IntervalMonthDayNano(b),
+                ArrowValue::IntervalMonthDayNano(v),
+            ) => b.append_value(*v),
             (Self::LargeBinary(b), ArrowValue::Bytes(v)) => b.append_value(v),
             (Self::LargeString(b), ArrowValue::Bytes(v)) => {
                 let s = std::str::from_utf8(v)?;
@@ -606,6 +625,7 @@ impl ColumnBuilder {
             Self::Int16(b) => b.append_null(),
             Self::Int32(b) => b.append_null(),
             Self::Int64(b) => b.append_null(),
+            Self::IntervalMonthDayNano(b) => b.append_null(),
             Self::LargeBinary(b) => b.append_null(),
             Self::LargeString(b) => b.append_null(),
             Self::String(b) => b.append_null(),
@@ -660,6 +680,32 @@ impl ColumnBuilder {
             }
             (Self::Int64(b), WireValue::Number(v)) => {
                 b.append_value(OracleNumber::from_buf(&v).to_string().parse()?)
+            }
+            (Self::IntervalMonthDayNano(b), WireValue::IntervalDS(v)) => {
+                let value = OracleIntervalDS::from_buf(&v);
+                let nanoseconds = i64::from(value.hours()) * 3_600_000_000_000
+                    + i64::from(value.minutes()) * 60_000_000_000
+                    + i64::from(value.seconds()) * 1_000_000_000
+                    + i64::from(value.nanoseconds());
+                let arrow_value = IntervalMonthDayNanoType::make_value(
+                    0,
+                    value.days(),
+                    nanoseconds,
+                );
+                b.append_value(arrow_value);
+            }
+            (Self::IntervalMonthDayNano(b), WireValue::IntervalYM(v)) => {
+                let value = OracleIntervalYM::from_buf(&v);
+                let months64 =
+                    i64::from(value.years()) * 12 + i64::from(value.months());
+                let months = i32::try_from(months64).map_err(|_| {
+                    Error::out_of_range(
+                        "INTERVAL YEAR TO MONTH exceeds Arrow month range",
+                    )
+                })?;
+                let arrow_value =
+                    IntervalMonthDayNanoType::make_value(months, 0, 0);
+                b.append_value(arrow_value);
             }
             (Self::LargeBinary(b), WireValue::Bytes(v)) => b.append_value(&*v),
             (Self::LargeString(b), WireValue::NationalText(v)) => {
@@ -746,6 +792,7 @@ impl ColumnBuilder {
             Self::Int16(b) => duplicate_last_primitive(b),
             Self::Int32(b) => duplicate_last_primitive(b),
             Self::Int64(b) => duplicate_last_primitive(b),
+            Self::IntervalMonthDayNano(b) => duplicate_last_primitive(b),
             Self::LargeBinary(b) => duplicate_last_bytes(b, scratch),
             Self::LargeString(b) => duplicate_last_str(b, scratch),
             Self::String(b) => duplicate_last_str(b, scratch),
@@ -774,6 +821,7 @@ impl ColumnBuilder {
             Self::Int16(b) => Arc::new(b.finish()),
             Self::Int32(b) => Arc::new(b.finish()),
             Self::Int64(b) => Arc::new(b.finish()),
+            Self::IntervalMonthDayNano(b) => Arc::new(b.finish()),
             Self::LargeBinary(b) => Arc::new(b.finish()),
             Self::LargeString(b) => Arc::new(b.finish()),
             Self::String(b) => Arc::new(b.finish()),
@@ -808,6 +856,7 @@ impl ColumnBuilder {
             Self::Int16(b) => b.len(),
             Self::Int32(b) => b.len(),
             Self::Int64(b) => b.len(),
+            Self::IntervalMonthDayNano(b) => b.len(),
             Self::LargeBinary(b) => b.len(),
             Self::LargeString(b) => b.len(),
             Self::String(b) => b.len(),
@@ -844,6 +893,9 @@ impl ColumnBuilder {
             DataType::Int16 => Self::Int16(Int16Builder::new()),
             DataType::Int32 => Self::Int32(Int32Builder::new()),
             DataType::Int64 => Self::Int64(Int64Builder::new()),
+            DataType::Interval(IntervalUnit::MonthDayNano) => {
+                Self::IntervalMonthDayNano(IntervalMonthDayNanoBuilder::new())
+            }
             DataType::LargeBinary => {
                 Self::LargeBinary(LargeBinaryBuilder::new())
             }
@@ -917,6 +969,9 @@ impl ColumnBuilder {
             Self::Int16(b) => snapshot_primitive(b, out, ArrowValue::Int16),
             Self::Int32(b) => snapshot_primitive(b, out, ArrowValue::Int32),
             Self::Int64(b) => snapshot_primitive(b, out, ArrowValue::Int64),
+            Self::IntervalMonthDayNano(b) => {
+                snapshot_primitive(b, out, ArrowValue::IntervalMonthDayNano)
+            }
             Self::LargeBinary(b) => snapshot_bytes(b, out),
             Self::LargeString(b) => snapshot_bytes(b, out),
             Self::String(b) => snapshot_bytes(b, out),
@@ -953,6 +1008,9 @@ impl std::fmt::Display for ColumnBuilder {
             Self::Int16(_) => f.write_str("Int16"),
             Self::Int32(_) => f.write_str("Int32"),
             Self::Int64(_) => f.write_str("Int64"),
+            Self::IntervalMonthDayNano(_) => {
+                f.write_str("IntervalMonthDayNano")
+            }
             Self::LargeBinary(_) => f.write_str("LargeBinary"),
             Self::LargeString(_) => f.write_str("LargeString"),
             Self::String(_) => f.write_str("String"),
@@ -1027,6 +1085,7 @@ enum ArrowValue {
     Int16(i16),
     Int32(i32),
     Int64(i64),
+    IntervalMonthDayNano(IntervalMonthDayNano),
     UInt8(u8),
     UInt16(u16),
     UInt32(u32),

@@ -32,6 +32,8 @@
     ``Config::set_password()`` and ``Config::set_new_password()`` in favor of
     [Config::set_credentials()](crate::Config::set_credentials()) and
     [Config::set_new_credentials()](crate::Config::set_new_credentials()).
+1.  Added Arrow fetch support for Oracle `INTERVAL YEAR TO MONTH` and
+    `INTERVAL DAY TO SECOND` as `MonthDayNano` intervals by default.
 1.  Added new variants for [BindParameters](crate::BindParameters) for use with
     a single row of parameters (named or positional).
 1.  Split ``DbCollection`` into [AssociativeArray](crate::AssociativeArray),

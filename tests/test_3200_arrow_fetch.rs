@@ -37,6 +37,7 @@ use arrow_array::Int8Array;
 use arrow_array::Int16Array;
 use arrow_array::Int32Array;
 use arrow_array::Int64Array;
+use arrow_array::IntervalMonthDayNanoArray;
 use arrow_array::LargeBinaryArray;
 use arrow_array::LargeStringArray;
 use arrow_array::StringArray;
@@ -45,6 +46,7 @@ use arrow_array::TimestampMillisecondArray;
 use arrow_array::TimestampNanosecondArray;
 use arrow_array::TimestampSecondArray;
 use arrow_schema::DataType;
+use arrow_schema::IntervalUnit;
 use arrow_schema::TimeUnit;
 use rstest::*;
 
@@ -709,6 +711,91 @@ fn test_3216(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .unwrap()
             .value(0),
         expected_ltz.timestamp_micros()
+    );
+    Ok(())
+}
+
+#[rstest]
+/// Fetch Oracle INTERVAL YEAR TO MONTH as Arrow MonthDayNano by default.
+#[case::positive("interval '25-10' year(2) to month", Some(310))]
+#[case::negative("interval '-2-3' year(2) to month", Some(-27))]
+#[case::null("cast(null as interval year(2) to month)", None)]
+fn test_3217(
+    conn: oracledb::Connection,
+    #[case] expr: &str,
+    #[case] expected_value: Option<i32>,
+) -> Result<(), oracledb::Error> {
+    let sql = format!("select {expr} from dual");
+    let batch = conn.query_arrow(&sql, oracledb::BindParameters::default())?;
+    assert_eq!(batch.num_rows(), 1);
+    assert_eq!(
+        batch.schema().field(0).data_type(),
+        &DataType::Interval(IntervalUnit::MonthDayNano)
+    );
+    let values = batch
+        .column(0)
+        .as_any()
+        .downcast_ref::<IntervalMonthDayNanoArray>()
+        .unwrap();
+    if let Some(expected_months) = expected_value {
+        assert_eq!(values.value(0).months, expected_months);
+        assert_eq!(values.value(0).days, 0);
+        assert_eq!(values.value(0).nanoseconds, 0);
+    } else {
+        assert!(values.is_null(0));
+    }
+    Ok(())
+}
+
+#[rstest]
+/// Fetch Oracle INTERVAL DAY TO SECOND as Arrow MonthDayNano by default.
+#[case::positive(
+    "interval '5 03:04:06.123456789' day(2) to second(9)",
+    Some((5, 11_046_123_456_789))
+)]
+#[case::positive(
+    "interval '-1 02:03:04.987654321' day(2) to second(9)",
+    Some((-1, -7_384_987_654_321))
+)]
+#[case::null("cast(null as interval day(2) to second(9))", None)]
+fn test_3218(
+    conn: oracledb::Connection,
+    #[case] expr: &str,
+    #[case] expected_value: Option<(i32, i64)>,
+) -> Result<(), oracledb::Error> {
+    let sql = format!("select {expr} from dual");
+    let batch = conn.query_arrow(&sql, oracledb::BindParameters::default())?;
+    assert_eq!(
+        batch.schema().field(0).data_type(),
+        &DataType::Interval(IntervalUnit::MonthDayNano)
+    );
+    let values = batch
+        .column(0)
+        .as_any()
+        .downcast_ref::<IntervalMonthDayNanoArray>()
+        .unwrap();
+    if let Some((expected_days, expected_nanoseconds)) = expected_value {
+        assert_eq!(values.value(0).months, 0);
+        assert_eq!(values.value(0).days, expected_days);
+        assert_eq!(values.value(0).nanoseconds, expected_nanoseconds);
+    } else {
+        assert!(values.is_null(0));
+    }
+    Ok(())
+}
+
+#[rstest]
+/// Return an error when a year-month interval exceeds Arrow's i32 month range.
+fn test_3219(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let error = conn
+        .query_arrow(
+            "select interval '999999999-11' year(9) to month from dual",
+            oracledb::BindParameters::default(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "INTERVAL YEAR TO MONTH exceeds Arrow month range"
     );
     Ok(())
 }
