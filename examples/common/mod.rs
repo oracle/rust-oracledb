@@ -128,3 +128,43 @@ pub fn create_table_with_options<'a>(
     guard.create_table(definition, options)?;
     Ok(guard)
 }
+
+/// Guard that drops a sample database object type when it goes out of scope.
+pub struct TypeGuard<'a> {
+    conn: &'a oracledb::Connection,
+    type_name: &'a str,
+}
+
+impl TypeGuard<'_> {
+    /// Drops the object type and ignores the error if it does not exist.
+    fn drop_type(&self) -> Result<(), oracledb::Error> {
+        let sql = format!("drop type {} force", self.type_name);
+        let result = self.conn.execute(&sql, &[]);
+        if let Err(err) = result
+            && err.db_error_code() != Some(4043)
+        {
+            return Err(err);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for TypeGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.drop_type();
+    }
+}
+
+/// Creates the named object type, dropping a prior sample type if present.
+#[allow(dead_code)]
+pub fn create_object_type<'a>(
+    conn: &'a oracledb::Connection,
+    type_name: &'a str,
+    definition: &str,
+) -> Result<TypeGuard<'a>, oracledb::Error> {
+    let guard = TypeGuard { conn, type_name };
+    guard.drop_type()?;
+    let sql = format!("create type {type_name} as {definition}");
+    conn.execute(&sql, &[])?;
+    Ok(guard)
+}

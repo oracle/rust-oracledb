@@ -227,42 +227,48 @@ instead of the mouse.
     - 13.3.1 [Inserting SPARSE Vectors](#insertsparsevectors)
     - 13.3.2 [Fetching Sparse Vectors](#fetchsparsevectors)
 
-14. [Using Apache Arrow Data](#arrowdata)
+14. [Using Database Objects and Collections](#dbobjects)
 
-    14.1 [Inserting Arrow Data](#insertingarrowdata)
-    - 14.1.1 [Arrow Bind Type Mapping](#arrowbindtypemapping)
+    14.1 [Inserting Database Objects and Collections](#insertobject)
 
-    14.2 [Fetching Arrow Data](#fetchingarrowdata)
-    - 14.2.1 [Arrow Fetch Type Mapping](#arrowfetchtypemapping)
-    - 14.2.2 [Requesting an Arrow Schema](#arrowrequestedschema)
+    14.2 [Fetching Database Objects and Collections](#fetchobject)
 
-15. [High Availability with rust-oracledb](#highavailability)
+15. [Using Apache Arrow Data](#arrowdata)
 
-    15.1 [General HA Recommendations](#harecommend)
+    15.1 [Inserting Arrow Data](#insertingarrowdata)
+    - 15.1.1 [Arrow Bind Type Mapping](#arrowbindtypemapping)
 
-    15.2 [Network Configuration](#hanetwork)
+    15.2 [Fetching Arrow Data](#fetchingarrowdata)
+    - 15.2.1 [Arrow Fetch Type Mapping](#arrowfetchtypemapping)
+    - 15.2.2 [Requesting an Arrow Schema](#arrowrequestedschema)
 
-16. [Character Sets and Globalization](#globalization)
+16. [High Availability with rust-oracledb](#highavailability)
 
-    16.1 [Database Character Set](#dbcharset)
+    16.1 [General HA Recommendations](#harecommend)
 
-    16.2 [Database National Character Set](#dbnationalcharset)
+    16.2 [Network Configuration](#hanetwork)
 
-    16.3 [Setting the Client Character Set](#setclientcharset)
+17. [Character Sets and Globalization](#globalization)
 
-17. [Tracing rust-oracledb](#tracingsql)
+    17.1 [Database Character Set](#dbcharset)
 
-    17.1 [Application Tracing](#applntracing)
-    - 17.1.1 [Oracle Database End-to-End Tracing](#endtoendtracing)
-    - 17.1.2 [Using Connection Identifiers](#connectionid)
-    - 17.1.3 [Tracing Bind Values](#tracingbind)
-    - 17.1.4 [Database Views for Tracing rust-oracledb](#dbviews)
-      - 17.1.4.1 [V$SESSION](#vsession)
-      - 17.1.4.2 [V$SESSION_CONNECT_INFO](#vsessionconninfo)
+    17.2 [Database National Character Set](#dbnationalcharset)
 
-    17.2 [Low Level Rust-oracledb Driver Tracing](#lowleveltracing)
+    17.3 [Setting the Client Character Set](#setclientcharset)
 
-18. [Appendix A: Oracle Database Features Supported by rust-oracledb](#appendixa)
+18. [Tracing rust-oracledb](#tracingsql)
+
+    18.1 [Application Tracing](#applntracing)
+    - 18.1.1 [Oracle Database End-to-End Tracing](#endtoendtracing)
+    - 18.1.2 [Using Connection Identifiers](#connectionid)
+    - 18.1.3 [Tracing Bind Values](#tracingbind)
+    - 18.1.4 [Database Views for Tracing rust-oracledb](#dbviews)
+      - 18.1.4.1 [V$SESSION](#vsession)
+      - 18.1.4.2 [V$SESSION_CONNECT_INFO](#vsessionconninfo)
+
+    18.2 [Low Level Rust-oracledb Driver Tracing](#lowleveltracing)
+
+19. [Appendix A: Oracle Database Features Supported by rust-oracledb](#appendixa)
 
 **Release Notes**
 

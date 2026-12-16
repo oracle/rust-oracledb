@@ -336,6 +336,7 @@ pub mod guide {
     #![doc = include_str!("../doc/json_data_type.md")]
     #![doc = include_str!("../doc/interval_data_type.md")]
     #![doc = include_str!("../doc/vector_data_type.md")]
+    #![doc = include_str!("../doc/objects.md")]
     #![doc = include_str!("../doc/arrow.md")]
     #![doc = include_str!("../doc/ha.md")]
     #![doc = include_str!("../doc/globalization.md")]
