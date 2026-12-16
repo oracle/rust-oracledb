@@ -799,3 +799,39 @@ fn test_3219(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     );
     Ok(())
 }
+
+#[rstest]
+/// Test a duplicated row when it starts a new Arrow batch.
+fn test_3220(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
+    let sql = r#"
+        select cast(case level when 1 then 1 when 4 then 3 else 2 end
+                    as number(9)) as ID,
+               cast(case level when 1 then 'first' when 4 then 'last'
+                         else 'same' end as varchar2(30)) as VALUE
+        from dual
+        connect by level <= 4
+        order by level
+        "#;
+    // Split one database fetch into two Arrow batches.
+    let mut batches = conn
+        .statement(sql)?
+        .prefetch_rows(0)
+        .fetch_array_size(4)
+        .arrow_batch_size(2)
+        .build()?
+        .query_arrow_batches(oracledb::BindParameters::default())?;
+    for (expected_ids, expected_values) in [
+        (vec![1, 2], vec!["first", "same"]),
+        (vec![2, 3], vec!["same", "last"]),
+    ] {
+        let batch = batches.next().unwrap()?;
+        let ids =
+            batch.column(0).as_any().downcast_ref::<Int32Array>().unwrap();
+        let values =
+            batch.column(1).as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(ids, &Int32Array::from(expected_ids));
+        assert_eq!(values, &StringArray::from(expected_values));
+    }
+    assert!(batches.next().is_none());
+    Ok(())
+}
