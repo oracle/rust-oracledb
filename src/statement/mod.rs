@@ -244,13 +244,11 @@ impl CachedStatement {
         buf: &mut ReadBuffer,
         client: &Client,
         is_nested: bool,
+        options: &StatementOptions,
         row_sink: &mut impl RowSink,
     ) -> Result<Self, Error> {
-        let mut statement = Self::create_empty(
-            String::new(),
-            is_nested,
-            StatementOptions::new(),
-        );
+        let mut statement =
+            Self::create_empty(String::new(), is_nested, options.clone());
         let _length = buf.read_u8()?;
         statement.populate_from_describe_info(client, buf, row_sink)?;
         statement.set_cursor_id(buf.read_ub2()?);

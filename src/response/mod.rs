@@ -176,6 +176,7 @@ impl Response {
                     buf,
                     client,
                     metadata.db_type(),
+                    statement.options(),
                     row_sink,
                     in_fetch,
                 )?
@@ -184,6 +185,7 @@ impl Response {
                     buf,
                     client,
                     metadata.db_type(),
+                    statement.options(),
                     row_sink,
                     in_fetch,
                 )?

@@ -869,3 +869,45 @@ fn test_2731(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     assert_eq!(err.kind(), &oracledb::ErrorKind::EmptyStatement);
     Ok(())
 }
+
+#[rstest]
+#[case::values(false)]
+#[case::locators(true)]
+/// Tests fetching CLOB and BLOB columns from a REF cursor across batches.
+fn test_2732(
+    conn: oracledb::Connection,
+    #[case] fetch_lobs: bool,
+) -> Result<(), oracledb::Error> {
+    let sql = r#"
+        begin
+            open :cursor for
+                select to_clob('Row ' || level),
+                       to_blob(hextoraw(to_char(level, 'FM0X')))
+                from dual connect by level <= 250;
+        end;
+    "#;
+    let mut builder = conn.statement(sql)?;
+    if fetch_lobs {
+        builder = builder.fetch_lobs();
+    }
+    let mut result = builder.build()?.execute(&[&oracledb::DB_TYPE_CURSOR])?;
+    let cursor: oracledb::Cursor = result.out_bind_data().take("cursor")?;
+    let mut count = 0;
+    for row in cursor {
+        let mut row = row?;
+        let (text, bytes) = if fetch_lobs {
+            let mut text = String::new();
+            let mut bytes = Vec::new();
+            row.take::<oracledb::Lob>(0)?.read_to_string(&mut text)?;
+            row.take::<oracledb::Lob>(1)?.read_to_end(&mut bytes)?;
+            (text, bytes)
+        } else {
+            (row.get(0)?, row.get(1)?)
+        };
+        count += 1;
+        assert_eq!(text, format!("Row {count}"));
+        assert_eq!(bytes, [count]);
+    }
+    assert_eq!(count, 250);
+    Ok(())
+}

@@ -50,7 +50,6 @@ pub struct ExecuteMessage<'statement, 'params> {
     array_dml_row_counts: bool,
     data_types_message: Option<DataTypesMessage>,
     num_execs: u32,
-    num_fetch_columns: u32,
     autocommit: bool,
     fetch_orientation: u32,
     fetch_pos: u32,
@@ -183,7 +182,7 @@ impl<'statement, 'params> ExecuteMessage<'statement, 'params> {
         buf.write_u8(0); // pointer (al8kvl)
         if statement.requires_define() {
             buf.write_u8(1); // pointer (al8doac)
-            buf.write_ub4(self.num_fetch_columns);
+            buf.write_ub4(statement.out_metadata().len().try_into()?);
         } else {
             buf.write_u8(0); // pointer (al8doac)
             buf.write_u8(0); // number of defines
@@ -313,7 +312,6 @@ impl<'statement, 'params> ExecuteMessage<'statement, 'params> {
             array_dml_row_counts: false,
             data_types_message: None,
             num_execs: params.num_rows().try_into().unwrap(),
-            num_fetch_columns: 0,
             autocommit: false,
             fetch_orientation: 0,
             fetch_pos: 0,
@@ -335,8 +333,6 @@ impl Message for ExecuteMessage<'_, '_> {
         self.statement.populate_from_describe_info(client, buf, row_sink)?;
         resp.set_num_columns(self.statement.out_metadata().len());
         row_sink.set_metadata(self.statement.out_metadata())?;
-        let num_metadata = self.statement.out_metadata().len();
-        self.num_fetch_columns = num_metadata.try_into().unwrap();
         Ok(())
     }
 

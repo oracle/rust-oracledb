@@ -41,6 +41,7 @@ use crate::read_buffer::WireBytes;
 use crate::row_sink::RowSink;
 use crate::rowid::Rowid;
 use crate::statement::CachedStatement;
+use crate::statement::StatementOptions;
 
 pub(crate) enum WireValue<'buf> {
     Null,
@@ -69,6 +70,7 @@ impl<'buf> WireValue<'buf> {
         buf: &mut ReadBuffer<'buf>,
         client: &Client,
         db_type: &'static DbType,
+        options: &StatementOptions,
         row_sink: &mut impl RowSink,
         in_fetch: bool,
     ) -> Result<Self, Error> {
@@ -76,7 +78,7 @@ impl<'buf> WireValue<'buf> {
         let mut array: Vec<Self> = Vec::with_capacity(num_elements);
         for _ in 0..num_elements {
             array.push(Self::scalar_from_response(
-                buf, client, db_type, row_sink, in_fetch,
+                buf, client, db_type, options, row_sink, in_fetch,
             )?);
         }
         Ok(Self::Array(array.into_boxed_slice()))
@@ -97,6 +99,7 @@ impl<'buf> WireValue<'buf> {
         buf: &mut ReadBuffer<'buf>,
         client: &Client,
         db_type: &'static DbType,
+        options: &StatementOptions,
         row_sink: &mut impl RowSink,
         in_fetch: bool,
     ) -> Result<Self, Error> {
@@ -114,7 +117,7 @@ impl<'buf> WireValue<'buf> {
             }
             crate::DB_TYPE_CURSOR => {
                 let statement = CachedStatement::from_cursor_response(
-                    buf, client, in_fetch, row_sink,
+                    buf, client, in_fetch, options, row_sink,
                 )?;
                 if !statement.has_cursor() {
                     Self::Null
