@@ -389,11 +389,8 @@ fn test_3206(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             &DataType::Timestamp(unit, None)
         );
     }
-    let expected = chrono::NaiveDate::from_ymd_opt(2026, 1, 2)
-        .unwrap()
-        .and_hms_nano_opt(3, 4, 5, 123_456_789)
-        .unwrap()
-        .and_utc();
+    let expected: jiff::Timestamp =
+        "2026-01-02T03:04:05.123456789Z".parse().unwrap();
     assert_eq!(
         batch
             .column(0)
@@ -401,7 +398,7 @@ fn test_3206(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .downcast_ref::<TimestampSecondArray>()
             .unwrap()
             .value(0),
-        expected.timestamp()
+        expected.as_second()
     );
     assert_eq!(
         batch
@@ -410,7 +407,7 @@ fn test_3206(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .downcast_ref::<TimestampMillisecondArray>()
             .unwrap()
             .value(0),
-        expected.timestamp_millis()
+        expected.as_millisecond()
     );
     assert_eq!(
         batch
@@ -419,7 +416,7 @@ fn test_3206(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .downcast_ref::<TimestampMicrosecondArray>()
             .unwrap()
             .value(0),
-        expected.timestamp_micros()
+        expected.as_microsecond()
     );
     assert_eq!(
         batch
@@ -428,7 +425,7 @@ fn test_3206(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .downcast_ref::<TimestampNanosecondArray>()
             .unwrap()
             .value(0),
-        expected.timestamp_nanos_opt().unwrap()
+        i64::try_from(expected.as_nanosecond()).unwrap()
     );
     Ok(())
 }
@@ -671,11 +668,8 @@ fn test_3215(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         batch.schema().field(0).data_type(),
         &DataType::Timestamp(TimeUnit::Millisecond, Some("UTC".into()))
     );
-    let expected_tstz = chrono::NaiveDate::from_ymd_opt(2025, 10, 31)
-        .unwrap()
-        .and_hms_milli_opt(17, 52, 15, 456)
-        .unwrap()
-        .and_utc();
+    let expected_tstz: jiff::Timestamp =
+        "2025-10-31T17:52:15.456Z".parse().unwrap();
     assert_eq!(
         batch
             .column(0)
@@ -683,7 +677,7 @@ fn test_3215(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .downcast_ref::<TimestampMillisecondArray>()
             .unwrap()
             .value(0),
-        expected_tstz.timestamp_millis()
+        expected_tstz.as_millisecond()
     );
     Ok(())
 }
@@ -706,11 +700,8 @@ fn test_3216(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         &DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into()))
     );
 
-    let expected_ltz = chrono::NaiveDate::from_ymd_opt(2025, 10, 31)
-        .unwrap()
-        .and_hms_micro_opt(11, 46, 1, 987_654)
-        .unwrap()
-        .and_utc();
+    let expected_ltz: jiff::Timestamp =
+        "2025-10-31T11:46:01.987654Z".parse().unwrap();
     assert_eq!(
         batch
             .column(0)
@@ -718,7 +709,7 @@ fn test_3216(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
             .downcast_ref::<TimestampMicrosecondArray>()
             .unwrap()
             .value(0),
-        expected_ltz.timestamp_micros()
+        expected_ltz.as_microsecond()
     );
     Ok(())
 }

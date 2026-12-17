@@ -729,25 +729,25 @@ impl ColumnBuilder {
             (Self::TimestampMicrosecond(b), WireValue::Timestamp(v)) => {
                 b.append_value(
                     OracleTimestamp::from_buf(&v)
-                        .to_timestamp(TimeUnit::Microsecond)?,
+                        .to_arrow_timestamp(TimeUnit::Microsecond)?,
                 );
             }
             (Self::TimestampMillisecond(b), WireValue::Timestamp(v)) => {
                 b.append_value(
                     OracleTimestamp::from_buf(&v)
-                        .to_timestamp(TimeUnit::Millisecond)?,
+                        .to_arrow_timestamp(TimeUnit::Millisecond)?,
                 );
             }
             (Self::TimestampNanosecond(b), WireValue::Timestamp(v)) => {
                 b.append_value(
                     OracleTimestamp::from_buf(&v)
-                        .to_timestamp(TimeUnit::Nanosecond)?,
+                        .to_arrow_timestamp(TimeUnit::Nanosecond)?,
                 );
             }
             (Self::TimestampSecond(b), WireValue::Timestamp(v)) => {
                 b.append_value(
                     OracleTimestamp::from_buf(&v)
-                        .to_timestamp(TimeUnit::Second)?,
+                        .to_arrow_timestamp(TimeUnit::Second)?,
                 );
             }
             (Self::UInt8(b), WireValue::Number(v)) => {

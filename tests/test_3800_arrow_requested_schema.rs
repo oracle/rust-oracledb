@@ -308,11 +308,8 @@ fn test_3805(
         .build()?
         .query_arrow(oracledb::BindParameters::default())?;
     assert_eq!(batch.schema(), schema);
-    let expected = chrono::NaiveDate::from_ymd_opt(2026, 1, 2)
-        .unwrap()
-        .and_hms_nano_opt(3, 4, 5, 123_456_789)
-        .unwrap()
-        .and_utc();
+    let expected: jiff::Timestamp =
+        "2026-01-02T03:04:05.123456789Z".parse().unwrap();
     match unit {
         TimeUnit::Second => assert_eq!(
             batch
@@ -321,7 +318,7 @@ fn test_3805(
                 .downcast_ref::<TimestampSecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp()
+            expected.as_second()
         ),
         TimeUnit::Millisecond => assert_eq!(
             batch
@@ -330,7 +327,7 @@ fn test_3805(
                 .downcast_ref::<TimestampMillisecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp_millis()
+            expected.as_millisecond()
         ),
         TimeUnit::Microsecond => assert_eq!(
             batch
@@ -339,7 +336,7 @@ fn test_3805(
                 .downcast_ref::<TimestampMicrosecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp_micros()
+            expected.as_microsecond()
         ),
         TimeUnit::Nanosecond => assert_eq!(
             batch
@@ -348,7 +345,7 @@ fn test_3805(
                 .downcast_ref::<TimestampNanosecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp_nanos_opt().unwrap()
+            i64::try_from(expected.as_nanosecond()).unwrap()
         ),
     }
     Ok(())
@@ -1145,5 +1142,49 @@ fn test_3828(
     } else {
         assert!(values.is_null(0));
     }
+    Ok(())
+}
+
+#[rstest]
+#[case::seconds(TimeUnit::Second, 0)]
+#[case::milliseconds(TimeUnit::Millisecond, 0)]
+#[case::microseconds(TimeUnit::Microsecond, 0)]
+#[case::nanoseconds(TimeUnit::Nanosecond, -1)]
+/// test fractional timestamp units before the epoch truncate toward zero
+fn test_3829(
+    conn: oracledb::Connection,
+    #[case] unit: TimeUnit,
+    #[case] expected: i64,
+) -> Result<(), oracledb::Error> {
+    let schema = Arc::new(Schema::new(vec![Field::new(
+        "VALUE",
+        DataType::Timestamp(unit, None),
+        true,
+    )]));
+    let batch = conn
+        .statement(
+            "select timestamp '1969-12-31 23:59:59.999999999' from dual",
+        )?
+        .with_requested_schema(schema)
+        .build()?
+        .query_arrow(oracledb::BindParameters::default())?;
+    let column = batch.column(0).as_any();
+    let value = match unit {
+        TimeUnit::Second => {
+            column.downcast_ref::<TimestampSecondArray>().unwrap().value(0)
+        }
+        TimeUnit::Millisecond => column
+            .downcast_ref::<TimestampMillisecondArray>()
+            .unwrap()
+            .value(0),
+        TimeUnit::Microsecond => column
+            .downcast_ref::<TimestampMicrosecondArray>()
+            .unwrap()
+            .value(0),
+        TimeUnit::Nanosecond => {
+            column.downcast_ref::<TimestampNanosecondArray>().unwrap().value(0)
+        }
+    };
+    assert_eq!(value, expected);
     Ok(())
 }

@@ -103,7 +103,7 @@ fn validate_obj(json: oracledb::JsonValue) {
             map.get("date_key")
         {
             let expected_value =
-                oracledb::OracleTimestamp::new_date(2026, 2, 28);
+                oracledb::OracleTimestamp::new_date(2026, 2, 28).unwrap();
             assert_eq!(value, &expected_value);
         } else {
             panic!("expected date_key value missing or wrong type");
@@ -114,7 +114,7 @@ fn validate_obj(json: oracledb::JsonValue) {
             map.get("tstamp7_key")
         {
             let expected_value =
-                oracledb::OracleTimestamp::new_date(2026, 3, 1);
+                oracledb::OracleTimestamp::new_date(2026, 3, 1).unwrap();
             assert_eq!(value, &expected_value);
         } else {
             panic!("expected tstamp7_key value missing or wrong type");
@@ -132,7 +132,8 @@ fn validate_obj(json: oracledb::JsonValue) {
                 49,
                 25,
                 125_000_000,
-            );
+            )
+            .unwrap();
             assert_eq!(value, &expected_value);
         } else {
             panic!("expected tstamp_key value missing or wrong type");
@@ -150,7 +151,8 @@ fn validate_obj(json: oracledb::JsonValue) {
                 31,
                 25,
                 745_000_000,
-            );
+            )
+            .unwrap();
             assert_eq!(value, &expected_value);
         } else {
             panic!("expected tstamp_tz_key value missing or wrong type");
@@ -329,12 +331,12 @@ fn test_2102(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
     );
     let str_value = String::from("str_value");
     map.insert("str_key".to_string(), oracledb::JsonValue::String(str_value));
-    let date_value = oracledb::OracleTimestamp::new_date(2026, 2, 28);
+    let date_value = oracledb::OracleTimestamp::new_date(2026, 2, 28)?;
     map.insert(
         "date_key".to_string(),
         oracledb::JsonValue::Timestamp(date_value),
     );
-    let tstamp7_value = oracledb::OracleTimestamp::new_date(2026, 3, 1);
+    let tstamp7_value = oracledb::OracleTimestamp::new_date(2026, 3, 1)?;
     map.insert(
         "tstamp7_key".to_string(),
         oracledb::JsonValue::Timestamp(tstamp7_value),
@@ -347,7 +349,7 @@ fn test_2102(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         49,
         25,
         125_000_000,
-    );
+    )?;
     map.insert(
         "tstamp_key".to_string(),
         oracledb::JsonValue::Timestamp(tstamp_value),
@@ -360,7 +362,7 @@ fn test_2102(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         31,
         25,
         745_000_000,
-    );
+    )?;
     map.insert(
         "tstamp_tz_key".to_string(),
         oracledb::JsonValue::Timestamp(tstamp_tz_value),

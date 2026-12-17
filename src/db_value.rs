@@ -179,7 +179,7 @@ impl DbValue {
             WireValue::Timestamp(v) => {
                 let mut value = OracleTimestamp::from_buf(&v);
                 if metadata.db_type() == crate::DB_TYPE_TIMESTAMP_LTZ {
-                    value.adjust_timestamp_ltz_to_utc(
+                    value = value.adjust_timestamp_ltz_to_utc(
                         client.db_timezone_offset()?,
                     )?;
                 }

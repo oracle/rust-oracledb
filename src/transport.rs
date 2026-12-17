@@ -287,7 +287,7 @@ impl Transport {
     /// Returns the op header used when displaying packet data.
     fn get_op_header(&self, op: &str) -> String {
         let formatted_date =
-            chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.6f");
+            jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.6f");
 
         format!(
             "{} {} [op {}] on socket {}",

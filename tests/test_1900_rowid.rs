@@ -151,17 +151,17 @@ fn test_1906(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
         "organization index",
     )?;
     let data = oracledb::BindParameters::Slice(&[
-        &[&1, &"String #1", &oracledb::OracleTimestamp::new_date(2017, 4, 4)],
-        &[&2, &"String #2", &oracledb::OracleTimestamp::new_date(2017, 4, 5)],
+        &[&1, &"String #1", &oracledb::OracleTimestamp::new_date(2017, 4, 4)?],
+        &[&2, &"String #2", &oracledb::OracleTimestamp::new_date(2017, 4, 5)?],
         &[
             &3,
             &"3".repeat(249),
-            &oracledb::OracleTimestamp::new_date(2017, 4, 6),
+            &oracledb::OracleTimestamp::new_date(2017, 4, 6)?,
         ],
         &[
             &3,
             &"4".repeat(250),
-            &oracledb::OracleTimestamp::new_date(2017, 4, 7),
+            &oracledb::OracleTimestamp::new_date(2017, 4, 7)?,
         ],
     ]);
     conn.execute_batch("insert into test_1906 values (:1, :2, :3)", data)?;

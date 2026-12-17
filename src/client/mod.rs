@@ -892,13 +892,13 @@ impl Client {
     /// Returns the database time zone offset.
     pub(crate) fn db_timezone_offset(
         &self,
-    ) -> Result<chrono::Duration, Error> {
+    ) -> Result<jiff::SignedDuration, Error> {
         if self.db_timezone_offset.days() != 0 {
             Err(Error::not_implemented("named database time zone"))
         } else {
             let offset = self.db_timezone_offset;
-            Ok(chrono::Duration::hours(offset.hours().into())
-                + chrono::Duration::minutes(offset.minutes().into()))
+            Ok(jiff::SignedDuration::from_hours(offset.hours().into())
+                + jiff::SignedDuration::from_mins(offset.minutes().into()))
         }
     }
 

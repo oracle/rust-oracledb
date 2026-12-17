@@ -150,7 +150,7 @@ impl AuthMessage {
         let peer_addr = transport.peer_addr()?;
         let auth_header = format!(
             "date: {}\n(request-target): {}\nhost: {}:{}",
-            chrono::Utc::now().format("%a, %d %b %Y %H:%M:%S GMT"),
+            jiff::Timestamp::now().strftime("%a, %d %b %Y %H:%M:%S GMT"),
             description.service_name(),
             peer_addr.ip(),
             peer_addr.port()
@@ -343,8 +343,7 @@ impl AuthMessage {
                 _ => crate::enquote_literal(&value),
             }
         } else {
-            let offset_seconds =
-                chrono::Local::now().offset().local_minus_utc();
+            let offset_seconds = jiff::ZonedDateTime::now().offset().seconds();
             let tz_hour = offset_seconds / 3600;
             let tz_minute = (offset_seconds - (tz_hour * 3600)) / 60;
             if tz_hour < 0 || tz_minute < 0 {

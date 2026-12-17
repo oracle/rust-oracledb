@@ -26,6 +26,10 @@
     to accept `impl Into<BindParameters>>` like their equivalents on
     [Connection](crate::Connection)
     ([issue 94](https://github.com/oracle/rust-oracledb/issues/94)).
+1.  Replaced internal Chrono usage with Jiff. Timestamp constructors now
+    validate inputs and return `Result`. Chrono conversions require the
+    optional `chrono` feature and use `TryFrom`
+    ([issue 102](https://github.com/oracle/rust-oracledb/issues/102)).
 1.  Added [Connection::instance_id()](crate::Connection::instance_id()) since
     that is necessary when killing sessions on RAC database instances.
 1.  Added internal authentication type and removed ``Config::set_user()``,
