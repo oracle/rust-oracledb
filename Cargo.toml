@@ -48,7 +48,7 @@ md-5 = "0.11.0"
 pbkdf2 = "0.13.0"
 pkcs8 = { version = "0.11.0", features = ["pem", "encryption"] }
 rand = "0.10.4"
-rustls = "0.23.48"
+rustls = "0.23.49"
 sha1 = "0.11.0"
 sha2 = "0.11.3"
 uuid = { version = "1.29.3", features = ["v4"] }

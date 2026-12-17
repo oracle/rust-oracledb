@@ -32,6 +32,7 @@
 // -----------------------------------------------------------------------------
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use aes::cipher::BlockModeDecrypt;
 use aes::cipher::BlockModeEncrypt;
@@ -39,6 +40,7 @@ use aes::cipher::KeyIvInit;
 use aes::cipher::block_padding::NoPadding;
 use base64ct::Encoding;
 use rand::RngExt;
+use rustls::crypto::CryptoProvider;
 use rustls::pki_types::PrivateKeyDer;
 use rustls::pki_types::pem::PemObject;
 use sha2::Digest;
@@ -158,9 +160,11 @@ impl AuthMessage {
         // build signature required for IAM authentication
         let key = PrivateKeyDer::from_pem_slice(&private_key)
             .map_err(|e| Error::private_key_invalid(e.to_string()))?;
-        let builder = rustls::ClientConfig::builder();
-        let signing_key = builder
-            .crypto_provider()
+        let provider =
+            CryptoProvider::get_default().cloned().unwrap_or_else(|| {
+                Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+            });
+        let signing_key = provider
             .key_provider
             .load_private_key(key)
             .map_err(|e| Error::private_key_invalid(e.to_string()))?;
