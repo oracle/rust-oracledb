@@ -68,18 +68,33 @@ enum LowLevelTransport {
 }
 
 impl LowLevelTransport {
+    /// Checks the operation on the socket, and if it it fails, checks the type
+    /// of failure to see if the failure has resulted in a dead connection. In
+    /// that case, make sure the socket is marked empty.
+    fn check_op<T>(
+        socket: &mut Option<Self>,
+        operation: impl FnOnce(&mut Self) -> std::io::Result<T>,
+    ) -> Result<T, Error> {
+        let stream = socket.as_mut().ok_or_else(Error::not_connected)?;
+        operation(stream).map_err(|err| {
+            let out_err: Error = err.into();
+            if matches!(out_err.kind(), ErrorKind::DeadConnection) {
+                *socket = None;
+            }
+            out_err
+        })
+    }
+
     /// Flushes all data to the low level transport.
-    fn flush(&mut self) -> Result<(), Error> {
+    fn flush(&mut self) -> std::io::Result<()> {
         match self {
-            Self::Tcp(s) => Ok(s.flush()?),
-            Self::Tls(s) => Ok(s.flush()?),
+            Self::Tcp(s) => s.flush(),
+            Self::Tls(s) => s.flush(),
         }
     }
 
     /// Returns the read timeout associated with the low level transport.
-    pub(crate) fn get_read_timeout(
-        &self,
-    ) -> Result<Option<std::time::Duration>, Error> {
+    fn get_read_timeout(&self) -> Result<Option<std::time::Duration>, Error> {
         match self {
             Self::Tcp(s) => Ok(s.read_timeout()?),
             Self::Tls(s) => Ok(s.sock.read_timeout()?),
@@ -128,15 +143,15 @@ impl LowLevelTransport {
 
     /// Reads bytes from the low level transport and returns the number of
     /// bytes read.
-    fn read(&mut self, buf: &mut [u8]) -> Result<usize, Error> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            Self::Tcp(s) => Ok(s.read(buf)?),
-            Self::Tls(s) => Ok(s.read(buf)?),
+            Self::Tcp(s) => s.read(buf),
+            Self::Tls(s) => s.read(buf),
         }
     }
 
     /// Sets the read and write timeouts for the low level transport.
-    pub(crate) fn set_timeout(
+    fn set_timeout(
         &self,
         duration: Option<std::time::Duration>,
     ) -> Result<(), Error> {
@@ -163,10 +178,10 @@ impl LowLevelTransport {
     }
 
     /// Writes bytes to the low level transport.
-    fn write_all(&mut self, data: &[u8]) -> Result<(), Error> {
+    fn write_all(&mut self, data: &[u8]) -> std::io::Result<()> {
         match self {
-            Self::Tcp(s) => Ok(s.write_all(data)?),
-            Self::Tls(s) => Ok(s.write_all(data)?),
+            Self::Tcp(s) => s.write_all(data),
+            Self::Tls(s) => s.write_all(data),
         }
     }
 }
@@ -299,11 +314,10 @@ impl Transport {
     /// number of bytes read is returned.
     fn read_packet(&mut self) -> Result<(), Error> {
         let buf = &mut self.read_buf[self.available_bytes..];
-        let num_bytes = self
-            .low_level_transport
-            .as_mut()
-            .ok_or_else(Error::not_connected)
-            .and_then(|t| t.read(buf))?;
+        let num_bytes =
+            LowLevelTransport::check_op(&mut self.low_level_transport, |t| {
+                t.read(buf)
+            })?;
         if num_bytes == 0 {
             self.low_level_transport = None;
             Err(Error::dead_connection())
@@ -315,26 +329,15 @@ impl Transport {
 
     /// Writes a packet to the stream, if the stream is currently connected.
     fn write_packet(&mut self) -> Result<(), Error> {
-        if self.low_level_transport.is_none() {
-            return Err(Error::not_connected());
-        }
         let data = &self.write_buf[..];
         if self.print_packets {
             self.op_num += 1;
             let header = self.get_op_header("Sending packet");
             print_packet(&header, data);
         }
-        if let Some(t) = self.low_level_transport.as_mut() {
-            let result = t.write_all(data);
-            if let Err(ref e) = result
-                && e.kind() == &ErrorKind::DeadConnection
-            {
-                let _ = t.shutdown();
-                self.low_level_transport = None;
-            }
-            return result;
-        }
-        Ok(())
+        LowLevelTransport::check_op(&mut self.low_level_transport, |t| {
+            t.write_all(data)
+        })
     }
 
     /// Closes the TCP connection to the database.
@@ -486,10 +489,10 @@ impl Transport {
                 break;
             }
         }
-        self.low_level_transport
-            .as_mut()
-            .ok_or_else(Error::not_connected)
-            .and_then(|t| t.flush())
+        LowLevelTransport::check_op(
+            &mut self.low_level_transport,
+            LowLevelTransport::flush,
+        )
     }
 
     /// Sets the maximum packet size for the transport since it may vary for

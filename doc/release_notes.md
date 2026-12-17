@@ -89,6 +89,8 @@
 1.  Fixed bug that prevented correct fetching of rows containing LOBs when the
     table is truncated, dropped and recreated or otherwise invalidated
     ([issue 106](https://github.com/oracle/rust-oracledb/issues/106)).
+1.  Fixed bug that caused a pool to return a dead connection
+    ([issue 111](https://github.com/oracle/rust-oracledb/issues/111)).
 1.  Fixed bugs that prevented fetching CLOB and BLOB columns from REF cursors
     as values or LOB locators
     ([issue 113](https://github.com/oracle/rust-oracledb/issues/113)).
