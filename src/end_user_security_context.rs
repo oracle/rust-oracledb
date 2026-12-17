@@ -257,7 +257,7 @@ impl EndUserSecurityContextBuilder {
                 )]);
                 partial_oson_bytes = Some(SecretValue::new(&encode_oson(
                     &JsonValue::JsonObject(partial),
-                )));
+                )?));
             }
             payload.insert(
                 "attributes".to_string(),
