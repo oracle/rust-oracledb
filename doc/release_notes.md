@@ -61,6 +61,8 @@
     [ErrorKind::DeadConnection](crate::ErrorKind::DeadConnection) and the
     transport is closed so that subsequent attempts to use the connection will
     fail consistently.
+1.  Database errors now include the help url when displayed or debugged and can
+    be accessed via [DbError::help_url()](crate::DbError::help_url()).
 1.  Reduced the number of panics by returning errors instead.
 1.  A wallet containing a private key now also uses the certificates as trust
     anchors

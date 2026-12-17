@@ -133,16 +133,33 @@ impl ErrorInfo {
 }
 
 /// Represents errors returned by the database.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct DbError {
     code: usize,
     offset: usize,
     message: String,
 }
 
+impl std::fmt::Debug for DbError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let mut s = f.debug_struct("DbDerror");
+        s.field("code", &self.code);
+        s.field("offset", &self.offset);
+        s.field("message", &self.message);
+        if let Some(help_url) = self.help_url() {
+            s.field("help_url", &help_url);
+        }
+        s.finish()
+    }
+}
+
 impl std::fmt::Display for DbError {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(fmt, "{}", self.message)
+        if let Some(help_url) = self.help_url() {
+            write!(fmt, "{}\nHelp: {}", self.message, help_url)
+        } else {
+            write!(fmt, "{}", self.message)
+        }
     }
 }
 
@@ -180,6 +197,18 @@ impl DbError {
     /// Returns the error code associated with the database error.
     pub fn code(&self) -> usize {
         self.code
+    }
+
+    /// Returns the help URL for the database error, if one is available.
+    pub fn help_url(&self) -> Option<String> {
+        if self.code < 20_000 || self.code >= 21_000 {
+            Some(format!(
+                "https://docs.oracle.com/error-help/db/ora-{:05}",
+                self.code
+            ))
+        } else {
+            None
+        }
     }
 
     /// Returns the error message associated with the database error.
