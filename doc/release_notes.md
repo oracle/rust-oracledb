@@ -50,6 +50,9 @@
     transport is closed so that subsequent attempts to use the connection will
     fail consistently.
 1.  Reduced the number of panics by returning errors intead.
+1.  A wallet containing a private key now also uses the certificates as trust
+    anchors
+    ([issue 25](https://github.com/oracle/rust-oracledb/issues/25)).
 1.  Errors are now returned instead of panicking for unknown packet types,
     non-numeric error codes in refuse packets and requests for Native Network
     Encryption and Data Integrity (NNE)

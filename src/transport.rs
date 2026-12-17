@@ -611,13 +611,15 @@ impl CustomClientCertResolver {
         if let Some(key) = private_key {
             let signing_key =
                 self.provider.key_provider.load_private_key(key)?;
-            self.key = Some(Arc::new(CertifiedKey::new(certs, signing_key)));
-        } else {
-            let root_store: &mut rustls::RootCertStore =
-                self.root_store.as_mut().unwrap();
-            for cert in &certs {
-                root_store.add(cert.clone())?;
-            }
+            self.key =
+                Some(Arc::new(CertifiedKey::new(certs.clone(), signing_key)));
+        }
+
+        // add any certificates found in the file to the root store
+        let root_store: &mut rustls::RootCertStore =
+            self.root_store.as_mut().unwrap();
+        for cert in certs.into_iter() {
+            root_store.add(cert)?;
         }
 
         Ok(())
