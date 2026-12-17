@@ -51,7 +51,98 @@ Some general tuning tips are:
 
 - Do not commit or rollback unnecessarily.
 
-## <a name="roundtrips"></a> 9.1 Database Round-trips
+## <a name="tuningfetch"></a> 9.1 Tuning Fetch Performance
+
+To improve application performance and scalability, tune
+[StatementBuilder::prefetch_rows()](crate::StatementBuilder::prefetch_rows)
+and
+[StatementBuilder::fetch_array_size()](crate::StatementBuilder::fetch_array_size)
+for SELECT queries. `prefetch_rows()` sets how many rows are requested during
+initial statement execution. Once those rows have been returned, iterating over
+the cursor requests more rows in batches. `fetch_array_size()` sets the number
+of rows requested in each subsequent fetch operation. The cursor returns rows
+to the application one at a time, regardless of these settings.
+
+Larger values can reduce [round-trips](#roundtrips), which may improve
+performance when fetching many rows or using a slow network, but they can also
+increase memory use. The best settings depend on the query and workload.
+Benchmark with representative data and network conditions.
+
+- Scenario 1: For queries that return an unknown but large number of rows,
+  increase `fetch_array_size()` from its default value of *100* until you are
+  satisfied with performance, memory use, and round-trip counts. For example:
+
+  ```rust
+  let statement = connection
+      .statement("select * from very_big_table")?
+      .fetch_array_size(1000)
+      .build()?;
+
+  let cursor = statement.query(&[])?;
+  for row_result in cursor {
+      let row = row_result?;
+      println!("{row:?}");
+  }
+  ```
+
+  In general, leave `prefetch_rows()` at its default value of *2* for this
+  scenario. If you increase it, then set `fetch_array_size()` to a larger
+  value, and avoid unnecessarily large values.
+
+- Scenario 2: For a fixed number of rows, set `prefetch_rows()` to one more
+  than the expected row count. The extra row can let the database indicate that
+  there are no more rows without a separate fetch round-trip. For example, if
+  you are using a SELECT query to retrieve a page of 20 rows, then set
+  `prefetch_rows()` to *21*:
+
+  ```rust
+  let statement = connection
+      .statement(
+          "select last_name
+           from employees
+           order by last_name
+           offset 0 rows fetch next 20 rows only",
+      )?
+      .prefetch_rows(21)
+      .build()?;
+
+    let cursor = statement.query(&[])?;
+    for row_result in cursor {
+        let row = row_result?;
+        println!("{row:?}");
+    }
+  ```
+
+  This will return all rows in one round-trip when the query's result columns
+  support prefetching.
+
+  In general, leave `fetch_array_size()` at its default value of *100* because
+  no subsequent fetch is needed when all rows are prefetched.
+
+- Scenario 3: If the number of rows returned by a SELECT query varies between
+  executions but is never large, use the same approach as mentioned in
+  scenario 2. Choose `fetch_array_size()` and `prefetch_rows()` values that
+  work well for the expected maximum number of rows.
+
+- Scenario 4: If you know that a SELECT query returns only one row, the default
+  `prefetch_rows()` value of *2* allows the row and end-of-fetch indication to
+  be returned with minimal round-trips:
+
+  ```rust
+  let statement = connection
+      .statement("select * from MyTable where id = 1")?
+      .fetch_array_size(1)
+      .build()?;
+
+  let row = statement.query_row(&[])?;
+  println!("{row:?}");
+  ```
+
+For queries that return LOB, JSON, or VECTOR columns, no rows are prefetched,
+so `fetch_array_size()` sets the number of rows requested during subsequent
+fetches.
+
+## <a name="roundtrips"></a> 9.2 Database Round-trips
 
 A round-trip is defined as the travel of a message from rust-oracledb to the
 database and back. Calling each rust-oracledb function, or accessing each
@@ -78,7 +169,7 @@ Some general tips for reducing round-trips are:
   [PoolConfig::set_ping_interval()](crate::PoolConfig::set_ping_interval) to
   *Some(Duration::ZERO)* or a small value.
 
-### <a name="numroundtrips"></a> 9.1.1 Finding the Number of Round-Trips
+### <a name="numroundtrips"></a> 9.2.1 Finding the Number of Round-Trips
 
 Oracle's [Automatic Workload Repository] (AWR) reports show 'SQL*Net
 round-trips to/from client' and are useful for finding the overall behavior of
@@ -135,7 +226,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-## <a name="stmtcache"></a> 9.2 Statement Caching
+## <a name="stmtcache"></a> 9.3 Statement Caching
 
 Rust-oracledb uses statement caching to make repeated execution of statements
 efficient. Calls such as [Connection::execute()](crate::Connection::execute),
@@ -158,7 +249,7 @@ application load and [Automatic Workload Repository] (AWR) statistics such as
 statements avoid repeated statement metadata transfer between rust-oracledb and
 the database. Adjust the statement cache size to suit the application workload.
 
-### <a name="setstmtcache"></a> 9.2.1 Setting the Statement Cache
+### <a name="setstmtcache"></a> 9.3.1 Setting the Statement Cache
 
 The statement cache size can be set by using
 [Config::set_stmtcachesize()](crate::Config::set_stmtcachesize):
@@ -170,7 +261,7 @@ let config = Config::default()
     .set_connect_string("dbhost.example.com/orclpdb")?;
 ```
 
-### <a name="tunestmtcache"></a> 9.2.2 Tuning the Statement Cache
+### <a name="tunestmtcache"></a> 9.3.2 Tuning the Statement Cache
 
 In general, set the statement cache to the size of the working set of
 statements being executed by the application.
@@ -191,7 +282,7 @@ The latter statistic should benefit from not shipping statement metadata to
 rust-oracledb. Adjust the statement cache size and re-run the test to find
 the best cache size.
 
-### <a name="disablestmtcache"></a> 9.2.3 Disabling the Statement Cache
+### <a name="disablestmtcache"></a> 9.3.3 Disabling the Statement Cache
 
 Statement caching can be disabled by setting the cache size to 0 in
 [Config::set_stmtcachesize()](crate::Config::set_stmtcachesize):

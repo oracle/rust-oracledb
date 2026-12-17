@@ -1053,6 +1053,12 @@ it are needed:
 - `tnsnames.ora` - Maps TNS Aliases used for application connection strings to
   your database services.
 - `ewallet.pem` - Enables SSL/TLS connections. Keep this file secure.
+  Certificates in this file are used to validate the database's server
+  certificate, even when the file contains a private key. If the file contains
+  a private key, rust-oracledb also uses the key and its certificates to
+  authenticate your application to the database server.
+
+Rust-oracledb does not support `cwallet.sso`.
 
 If you do not have a PEM file, see [Create a PEM File](#createpem).
 
@@ -1128,16 +1134,20 @@ let connection = oracledb::connect(config)?;
 You must set the
 [Config::set_wallet_location()](crate::Config::set_wallet_location) method to
 the directory containing the `ewallet.pem` file extracted from the
-[wallet.zip](#getwallet) file. The other files, including `tnsnames.ora`, are
+[wallet.zip](#getwallet) file. Rust-oracledb reads the TLS certificates and any
+private key from this PEM file. The other files, including `tnsnames.ora`, are
 not needed when you use the Easy Connect syntax.
+
+Certificates in `ewallet.pem` are used to verify the database server’s
+certificate, including when the wallet contains a private key.
 
 The wallet password needs to be passed as a connection parameter.
 
 #### <a name="createpem"></a> 2.11.2.5 Creating a PEM File
 
-For mutual TLS in rust-oracledb mode, the certificate must be Privacy Enhanced
-Mail (PEM) format. If you are using Oracle Autonomous Database, your wallet zip
-file will already include a PEM file.
+For mutual TLS in rust-oracledb mode, wallet certificates and any private key
+must be in Privacy Enhanced Mail (PEM) format. If you are using Oracle
+Autonomous Database, your wallet zip file will already include a PEM file.
 
 If you are using Oracle Autonomous Database and
 your wallet zip file does not already include a PEM file, then you can convert
@@ -1150,8 +1160,9 @@ openssl pkcs12 -in ewallet.p12 -out wallet.pem
 
 Once the PEM file has been created, you can use it by passing its directory
 location in the
-[Config::set_wallet_location()](crate::Config::set_wallet_location).
-
+[Config::set_wallet_location()](crate::Config::set_wallet_location). The PEM
+file may contain a private key. Keep it secure and limit access to authorized
+users.
 
 [AWR]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-56AEF38E-9400-427B-A818-EDEC145F7ACD
 [configure-naming-methods]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-E5358DEA-D619-4B7B-A799-3D2F802500F1

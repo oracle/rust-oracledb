@@ -173,13 +173,15 @@ instead of the mouse.
 
 9. [Tuning rust-oracledb](#tuning)
 
-   9.1 [Database Round-trips](#roundtrips)
-   - 9.1.1 [Finding the Number of Round-Trips](#numroundtrips)
+   9.1 [Tuning Fetch Performance](#tuningfetch)
 
-   9.2 [Statement Caching](#stmtcache)
-   - 9.2.1 [Setting the Statement Cache](#setstmtcache)
-   - 9.2.2 [Tuning the Statement Cache](#tunestmtcache)
-   - 9.2.3 [Disabling the Statement Cache](#disablestmtcache)
+   9.2 [Database Round-trips](#roundtrips)
+   - 9.2.1 [Finding the Number of Round-Trips](#numroundtrips)
+
+   9.3 [Statement Caching](#stmtcache)
+   - 9.3.1 [Setting the Statement Cache](#setstmtcache)
+   - 9.3.2 [Tuning the Statement Cache](#tunestmtcache)
+   - 9.3.3 [Disabling the Statement Cache](#disablestmtcache)
 
 10. [Using CLOB, NCLOB, and BLOB](#lob)
 
