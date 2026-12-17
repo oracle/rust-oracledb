@@ -56,7 +56,7 @@
     [ErrorKind::DeadConnection](crate::ErrorKind::DeadConnection) and the
     transport is closed so that subsequent attempts to use the connection will
     fail consistently.
-1.  Reduced the number of panics by returning errors intead.
+1.  Reduced the number of panics by returning errors instead.
 1.  A wallet containing a private key now also uses the certificates as trust
     anchors
     ([issue 25](https://github.com/oracle/rust-oracledb/issues/25)).
