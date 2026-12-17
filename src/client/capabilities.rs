@@ -102,6 +102,7 @@ const CCAP_VAL_TOKEN_SUPPORTED: u8 = 0x02;
 const CCAP_VAL_PIPELINING_SUPPORT: u8 = 0x04;
 const CCAP_VAL_PIPELINING_BREAK: u8 = 0x10;
 const CCAP_VAL_END_USER_SEC_CTX_PIGGYBACK: u8 = 0x02;
+const CCAP_VAL_END_USER_SEC_CTX_PIGGYBACK_HASH: u8 = 0x20;
 const CCAP_VAL_VECTOR_FEATURE_BINARY: u8 = 0x01;
 const CCAP_VAL_VECTOR_FEATURE_SPARSE: u8 = 0x02;
 const CCAP_VAL_TTC6_HA_READINESS: u8 = 0x04;
@@ -133,6 +134,7 @@ pub struct Capabilities {
     supports_pipelining: bool,
     supports_request_boundaries: bool,
     supports_end_user_security_context: bool,
+    supports_end_user_security_context_hash: bool,
     supports_ha_readiness: bool,
 }
 
@@ -240,7 +242,8 @@ impl Capabilities {
         self.compile_caps[CCAP_IX_VECTOR_FEATURES] =
             CCAP_VAL_VECTOR_FEATURE_BINARY | CCAP_VAL_VECTOR_FEATURE_SPARSE;
         self.compile_caps[CCAP_IX_FEATURE_BACKPORT2] =
-            CCAP_VAL_END_USER_SEC_CTX_PIGGYBACK;
+            CCAP_VAL_END_USER_SEC_CTX_PIGGYBACK
+                | CCAP_VAL_END_USER_SEC_CTX_PIGGYBACK_HASH;
         self.compile_caps[CCAP_IX_TTC6] = CCAP_VAL_TTC6_HA_READINESS;
     }
 
@@ -268,6 +271,7 @@ impl Capabilities {
             supports_pipelining: false,
             supports_request_boundaries: false,
             supports_end_user_security_context: false,
+            supports_end_user_security_context_hash: false,
             supports_ha_readiness: false,
         };
         caps.init_compile_caps();
@@ -277,6 +281,11 @@ impl Capabilities {
 
     pub fn runtime_caps(&self) -> &[u8] {
         &self.runtime_caps
+    }
+
+    /// Updates hash support from AUTH_CLIENT_EUSC_FLAG, not the DB version.
+    pub fn set_end_user_security_context_flags(&mut self, flags: u32) {
+        self.supports_end_user_security_context_hash = flags & 0x01 != 0;
     }
 
     pub fn set_supports_end_of_response(&mut self, value: bool) -> bool {
@@ -293,6 +302,10 @@ impl Capabilities {
     /// piggybacking.
     pub fn supports_end_user_security_context(&self) -> bool {
         self.supports_end_user_security_context
+    }
+
+    pub fn supports_end_user_security_context_hash(&self) -> bool {
+        self.supports_end_user_security_context_hash
     }
 
     pub fn supports_fast_auth(&self) -> bool {

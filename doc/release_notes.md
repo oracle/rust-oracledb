@@ -4,6 +4,10 @@
 
 1.  Added support for [token authentication](#tokenauth)
     ([issue 3](https://github.com/oracle/rust-oracledb/issues/3)).
+1.  Added support for end-user security contexts without an end-user identity
+    and for sending context hashes on subsequent round trips when supported by
+    the database
+    ([issue 60](https://github.com/oracle/rust-oracledb/issues/60)).
 1.  Improved performance by reducing the number of copies made and by keeping
     track of successfully decoded TTC messages
     ([issue 73](https://github.com/oracle/rust-oracledb/issues/73) and

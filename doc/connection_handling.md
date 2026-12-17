@@ -773,18 +773,33 @@ An End-User Security Context payload can contain the following values:
 To create an End-User Security Context payload, call
 [EndUserSecurityContext::new()](crate::EndUserSecurityContext::new) or
 [EndUserSecurityContext::builder()](crate::EndUserSecurityContext::builder)
-with an [EndUserIdentity](crate::EndUserIdentity) value and a database access
-token.
+with a required, nonempty database access token. By default, no end-user
+identity is included:
+
+```rust
+let context = oracledb::EndUserSecurityContext::new(database_access_token)?;
+```
+
+This payload omits the end-user token, name, and context identifier. Optional
+identity, data roles and attributes can be supplied through the builder using
+`.end_user_identity()`, `.data_roles()` and `.attributes()` respectively.
+
+On databases that advertise security context hash support, the driver sends
+the full context and its hash on the first round trip after setting a context.
+Subsequent round trips send the hash, plus attributes when supplied. Setting
+the context again causes the full context to be sent again. This optimization
+is automatic and applies to external token identities and contexts containing
+only a database token. Database-managed end-user identities and databases that
+do not advertise hash support continue to receive the full context.
 
 For an end-user managed by an external IAM system, use
 [EndUserIdentity::Token](crate::EndUserIdentity::Token). The token must be
 issued by the external identity provider. For example:
 
 ```rust
-let context = oracledb::EndUserSecurityContext::new(
-    oracledb::EndUserIdentity::Token(end_user_token),
-    database_access_token,
-)?;
+let context = oracledb::EndUserSecurityContext::builder(database_access_token)
+    .end_user_identity(oracledb::EndUserIdentity::Token(end_user_token))
+    .build()?;
 ```
 
 For an end-user locally managed in Oracle Database, use
@@ -793,25 +808,23 @@ the end-user name with `name` and, optionally, an end-user context identifier
 with `key`. For example:
 
 ```rust
-let context = oracledb::EndUserSecurityContext::new(
-    oracledb::EndUserIdentity::DatabaseUser {
+let context = oracledb::EndUserSecurityContext::builder(database_access_token)
+    .end_user_identity(oracledb::EndUserIdentity::DatabaseUser {
         name: "app_end_user".to_string(),
         key: None,
-    },
-    database_access_token,
-)?;
+    })
+    .build()?;
 ```
 
 The optional key value can be used to pass the end-user context identifier:
 
 ```rust
-let context = oracledb::EndUserSecurityContext::new(
-    oracledb::EndUserIdentity::DatabaseUser {
+let context = oracledb::EndUserSecurityContext::builder(database_access_token)
+    .end_user_identity(oracledb::EndUserIdentity::DatabaseUser {
         name: "app_end_user".to_string(),
         key: Some("end_user_context_id".to_string()),
-    },
-    database_access_token,
-)?;
+    })
+    .build()?;
 ```
 
 If the end-user security context payload needs to include data roles and
@@ -834,10 +847,8 @@ attributes.insert(
 
 // Create an end-user security context payload with an IAM-managed
 // end-user token, optional data roles, and optional attributes
-let context = oracledb::EndUserSecurityContext::builder(
-    oracledb::EndUserIdentity::Token(end_user_token),
-    database_access_token,
-)
+let context = oracledb::EndUserSecurityContext::builder(database_access_token)
+.end_user_identity(oracledb::EndUserIdentity::Token(end_user_token))
 .data_roles(vec![
     "hcm_role".to_string()
 ])

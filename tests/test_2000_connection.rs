@@ -39,10 +39,9 @@ fn create_end_user_security_context(
     token: String,
     database_access_token: String,
 ) -> Result<oracledb::EndUserSecurityContext, oracledb::Error> {
-    oracledb::EndUserSecurityContext::new(
-        oracledb::EndUserIdentity::Token(token),
-        database_access_token,
-    )
+    oracledb::EndUserSecurityContext::builder(database_access_token)
+        .end_user_identity(oracledb::EndUserIdentity::Token(token))
+        .build()
 }
 
 /// Tests a single end-to-end attribute matches the reality.
@@ -132,10 +131,11 @@ fn test_2001() -> Result<(), oracledb::Error> {
 fn test_2002(
     #[case] identity: oracledb::EndUserIdentity,
 ) -> Result<(), oracledb::Error> {
-    let error = oracledb::EndUserSecurityContext::new(
-        identity,
+    let error = oracledb::EndUserSecurityContext::builder(
         "database_access_token_2002".to_string(),
     )
+    .end_user_identity(identity)
+    .build()
     .expect_err("expected context creation to fail");
     assert!(matches!(
         error.kind(),
@@ -157,10 +157,11 @@ fn test_2002(
 fn test_2003(
     #[case] identity: oracledb::EndUserIdentity,
 ) -> Result<(), oracledb::Error> {
-    oracledb::EndUserSecurityContext::new(
-        identity,
+    oracledb::EndUserSecurityContext::builder(
         "database_access_token_2003".to_string(),
-    )?;
+    )
+    .end_user_identity(identity)
+    .build()?;
     Ok(())
 }
 
