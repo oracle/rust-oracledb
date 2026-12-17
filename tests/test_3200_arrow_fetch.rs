@@ -314,10 +314,18 @@ fn test_3204(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 #[rstest]
 /// test fetching LONG and LONG RAW columns as LargeUtf8 and LargeBinary
 fn test_3205(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
-    let _text_guard =
-        common::create_table(&conn, "test_3205_long", "id number, c long")?;
-    let _bytes_guard =
-        common::create_table(&conn, "test_3205_raw", "id number, c long raw")?;
+    let _text_guard = common::create_table_with_options(
+        &conn,
+        "test_3205_long",
+        "id number, c long",
+        "nocompress",
+    )?;
+    let _bytes_guard = common::create_table_with_options(
+        &conn,
+        "test_3205_raw",
+        "id number, c long raw",
+        "nocompress",
+    )?;
     let text = "arrow long value".to_string();
     let bytes = b"arrow long raw value".to_vec();
     conn.execute("insert into test_3205_long values (:1, :2)", &[&1, &text])?;

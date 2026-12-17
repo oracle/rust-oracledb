@@ -108,6 +108,19 @@ impl PoolConfig {
         self.connection_config.driver_name()
     }
 
+    /// Returns a new `PoolConfig` given a connection configuration.
+    pub fn from_connection_config(connection_config: Config) -> Self {
+        Self {
+            connection_config,
+            min_connections: None,
+            max_connections: None,
+            connection_increment: None,
+            ping_interval: Some(Duration::from_secs(60)),
+            ping_timeout: None,
+            pool_id: String::new(),
+        }
+    }
+
     /// Returns the full connect descriptor associated with the configuration.
     pub fn get_connect_descriptor(&self) -> String {
         self.connection_config.get_connect_descriptor()
@@ -342,14 +355,6 @@ impl PoolConfig {
 
 impl Default for PoolConfig {
     fn default() -> Self {
-        Self {
-            connection_config: Config::default(),
-            min_connections: None,
-            max_connections: None,
-            connection_increment: None,
-            ping_interval: Some(Duration::from_secs(60)),
-            ping_timeout: None,
-            pool_id: String::new(),
-        }
+        Self::from_connection_config(Config::default())
     }
 }

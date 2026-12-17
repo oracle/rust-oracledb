@@ -79,8 +79,12 @@ fn test_1803(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 #[rstest]
 /// test fetching LONG RAW values as bytes
 fn test_1804(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
-    let _guard =
-        common::create_table(&conn, "test_1804", "id number, c long raw")?;
+    let _guard = common::create_table_with_options(
+        &conn,
+        "test_1804",
+        "id number, c long raw",
+        "nocompress",
+    )?;
     let short_value = b"short long raw value".to_vec();
     let long_value = vec![0xCD_u8; 40_000];
     conn.execute("insert into test_1804 values (1, :1)", &[&short_value])?;
@@ -101,8 +105,12 @@ fn test_1804(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 #[rstest]
 /// Tests LONG RAW batch binding with NULL, short, and large values.
 fn test_1805(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
-    let _guard =
-        common::create_table(&conn, "test_1805", "id number, c long raw")?;
+    let _guard = common::create_table_with_options(
+        &conn,
+        "test_1805",
+        "id number, c long raw",
+        "nocompress",
+    )?;
     let null_value: Option<Vec<u8>> = None;
     let short_value = b"short batch value".to_vec();
     let long_value = vec![0xEF_u8; 40_000];

@@ -36,6 +36,9 @@
     `INTERVAL DAY TO SECOND` as `MonthDayNano` intervals by default.
 1.  Added new variants for [BindParameters](crate::BindParameters) for use with
     a single row of parameters (named or positional).
+1.  Added
+    [PoolConfig::from_connection_config()](crate::PoolConfig::from_connection_config())
+    as a convenience when a connection configuration is already available.
 1.  Split ``DbCollection`` into [AssociativeArray](crate::AssociativeArray),
     [Varray](crate::Varray) and [NestedTable](crate::NestedTable), with signed
     keys for associative arrays and unsigned positions for other collections.

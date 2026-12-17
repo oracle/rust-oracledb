@@ -38,12 +38,12 @@ fn pool_config(
     connection_increment: usize,
 ) -> Result<oracledb::PoolConfig, oracledb::Error> {
     let test_config = oracledb::get_test_config();
-    Ok(oracledb::PoolConfig::default()
-        .set_credentials(&test_config.user, &test_config.password)
-        .set_connect_string(&test_config.connect_string)?
-        .set_min_connections(min_connections)
-        .set_max_connections(max_connections)
-        .set_connection_increment(connection_increment))
+    Ok(oracledb::PoolConfig::from_connection_config(
+        test_config.config.clone(),
+    )
+    .set_min_connections(min_connections)
+    .set_max_connections(max_connections)
+    .set_connection_increment(connection_increment))
 }
 
 #[test]

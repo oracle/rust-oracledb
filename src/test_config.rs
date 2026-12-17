@@ -42,33 +42,46 @@ use crate::Config;
 
 static TEST_CONFIG: LazyLock<TestConfig> = LazyLock::new(|| {
     // get values from environment
-    let admin_user = get_env_value("RSO_TEST_ADMIN_USER", "sys");
-    let admin_password = get_env_value("RSO_TEST_ADMIN_PASSWORD", "");
-    let user = get_env_value("RSO_TEST_MAIN_USER", "rsotest");
-    let password = get_env_value("RSO_TEST_MAIN_PASSWORD", "");
-    let proxy_user = get_env_value("RSO_TEST_PROXY_USER", "rsotestproxy");
-    let proxy_password = get_env_value("RSO_TEST_PROXY_PASSWORD", "");
-    let connect_string = get_env_value("RSO_TEST_CONNECT_STRING", "");
+    let admin_user = get_env_value("RSO_TEST_ADMIN_USER", false, "sys");
+    let admin_password = get_env_value("RSO_TEST_ADMIN_PASSWORD", true, "");
+    let user = get_env_value("RSO_TEST_MAIN_USER", false, "rsotest");
+    let password = get_env_value("RSO_TEST_MAIN_PASSWORD", true, "");
+    let proxy_user =
+        get_env_value("RSO_TEST_PROXY_USER", false, "rsotestproxy");
+    let proxy_password = get_env_value("RSO_TEST_PROXY_PASSWORD", true, "");
+    let connect_string = get_env_value("RSO_TEST_CONNECT_STRING", true, "");
+    let wallet_location = get_env_value("RSO_TEST_WALLET_LOCATION", false, "");
+    let wallet_password = get_env_value("RSO_TEST_WALLET_PASSWORD", false, "");
 
     // setup admin configuration and validate it
-    let base_admin_config = Config::default()
+    let mut admin_config = Config::default()
         .set_credentials(&admin_user, &admin_password)
         .set_connect_string(&connect_string)
         .expect("Invalid connect string");
-    let admin_config = if admin_user.to_lowercase() == "sys" {
-        base_admin_config.set_auth_mode(crate::AUTH_MODE_SYSDBA)
-    } else {
-        base_admin_config
+    if admin_user.to_lowercase() == "sys" {
+        admin_config = admin_config.set_auth_mode(crate::AUTH_MODE_SYSDBA);
     };
+    if !wallet_location.is_empty() {
+        admin_config = admin_config.set_wallet_location(&wallet_location);
+    }
+    if !wallet_password.is_empty() {
+        admin_config = admin_config.set_wallet_password(&wallet_password);
+    }
     crate::connect(admin_config.clone())
         .expect("Unable to establish connection as test administrator.");
 
     // setup regular test user configuration but do not validate it since the
     // test user may not have been created at this point!
-    let config = Config::default()
+    let mut config = Config::default()
         .set_credentials(&user, &password)
         .set_connect_string(&connect_string)
         .expect("Invalid connect string");
+    if !wallet_location.is_empty() {
+        config = config.set_wallet_location(&wallet_location);
+    }
+    if !wallet_password.is_empty() {
+        config = config.set_wallet_password(&wallet_password);
+    }
 
     // return the configuration now that it has been validated
     TestConfig {
@@ -100,15 +113,14 @@ pub struct TestConfig {
 /// Internal method for getting a value from the environment with a default
 /// value. The function panics if no value is found in the environment and no
 /// default value is supplied.
-fn get_env_value(name: &str, default_value: &str) -> String {
-    let value = env::var_os(name);
-    if value.is_none() {
-        if !default_value.is_empty() {
-            return default_value.to_string();
-        }
+fn get_env_value(name: &str, required: bool, default_value: &str) -> String {
+    if let Some(value) = env::var_os(name) {
+        value.to_str().unwrap().to_string()
+    } else if required {
         panic!("Value for environment variable {name} is not set!");
+    } else {
+        default_value.to_string()
     }
-    value.unwrap().to_str().unwrap().to_string()
 }
 
 /// Returns the test configuration.

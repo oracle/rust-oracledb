@@ -236,8 +236,12 @@ fn test_1010(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
 #[rstest]
 /// test fetching LONG values as strings
 fn test_1011(conn: oracledb::Connection) -> Result<(), oracledb::Error> {
-    let _guard =
-        common::create_table(&conn, "test_1011", "id number, c long")?;
+    let _guard = common::create_table_with_options(
+        &conn,
+        "test_1011",
+        "id number, c long",
+        "nocompress",
+    )?;
     let short_value = "short long value";
     let long_value = "long-value-".repeat(4000);
     conn.execute("insert into test_1011 values (1, :1)", &[&short_value])?;
