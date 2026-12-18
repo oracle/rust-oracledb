@@ -77,6 +77,7 @@ pub enum ErrorKind {
     NoConnectString,
     NoCredentials,
     NoDataFound,
+    NoResolvedHosts,
     NotConnected,
     NotImplemented(String),
     NumericConversion,
@@ -385,6 +386,10 @@ impl fmt::Display for Error {
                 fmt.write_str("no credentials specified")?
             }
             ErrorKind::NoDataFound => fmt.write_str("no data found")?,
+            ErrorKind::NoResolvedHosts => fmt.write_str(
+                "all of the hosts defined in the connect string are \
+                 unresolvable",
+            )?,
             ErrorKind::NotConnected => {
                 fmt.write_str("not connected to database")?
             }
@@ -780,6 +785,10 @@ impl Error {
 
     pub(crate) fn no_data_found() -> Error {
         Error::new(ErrorKind::NoDataFound, None)
+    }
+
+    pub(crate) fn no_resolved_hosts() -> Error {
+        Error::new(ErrorKind::NoResolvedHosts, None)
     }
 
     pub(crate) fn not_connected() -> Error {

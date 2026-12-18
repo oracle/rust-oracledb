@@ -750,9 +750,16 @@ impl DescriptionList {
         );
         for mut description in descriptions {
             description.set_connection_id(&connection_id);
-            options.push(DescriptionOption::new(description, config)?);
+            let option = DescriptionOption::new(description, config)?;
+            if !option.address_options.is_empty() {
+                options.push(option);
+            }
         }
-        Ok(options)
+        if options.is_empty() {
+            Err(Error::no_resolved_hosts())
+        } else {
+            Ok(options)
+        }
     }
 
     /// Creates a new empty description list and returns it.
@@ -852,11 +859,13 @@ impl DescriptionOption {
                 if address.protocol() != "tcps" && requires_tcps {
                     return Err(Error::auth_requires_tcps());
                 }
-                let addrs_iter =
-                    (address.host(), address.port()).to_socket_addrs()?;
-                for addr in addrs_iter {
-                    address_options
-                        .push(AddressOption::new(address.clone(), addr));
+                if let Ok(addrs_iter) =
+                    (address.host(), address.port()).to_socket_addrs()
+                {
+                    for addr in addrs_iter {
+                        address_options
+                            .push(AddressOption::new(address.clone(), addr));
+                    }
                 }
             }
         }
