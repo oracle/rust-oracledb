@@ -143,6 +143,13 @@ fn test_3301(
          (INSTANCE_NAME=instance_3302)(SERVER=pooled))\
          (SECURITY=(SSL_SERVER_DN_MATCH=ON)))"
 )]
+// easy connect string with hyphens in names
+#[case(
+    "host_3302/service-3302/instance-3302",
+    "(DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=host_3302)(PORT=1521))\
+         (CONNECT_DATA=(SERVICE_NAME=service-3302)\
+         (INSTANCE_NAME=instance-3302)))"
+)]
 // full descriptor with address immediately under description
 #[case(
     "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=host_3302)(PORT=3302))\

@@ -175,7 +175,7 @@ fn parse_easy_connect_hosts(
 /// to be a slash followd by a series of alphanumeric characters, dashes,
 /// underscores or periods.
 fn parse_easy_connect_instance_name(parser: &mut Parser) -> Option<String> {
-    parser.parse_token_with_sep(is_network_keyword_char, '/')
+    parser.parse_token_with_sep(is_host_name_char, '/')
 }
 
 /// Parses the port number from the easy connect string. This consists of
@@ -245,7 +245,7 @@ fn parse_easy_connect_server_type(parser: &mut Parser) -> Option<String> {
 /// to be a slash followd by a series of alphanumeric characters, dashes,
 /// underscores or periods.
 fn parse_easy_connect_service_name(parser: &mut Parser) -> Option<String> {
-    parser.parse_token_with_sep(is_network_keyword_char, '/')
+    parser.parse_token_with_sep(is_host_name_char, '/')
 }
 
 /// Attempts to parse an easy connect string from the connect string. This
