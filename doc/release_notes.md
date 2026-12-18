@@ -1,5 +1,8 @@
 # <a name="releasenotes"></a> 20. rust-oracledb Release Notes
 
+## rust-oracledb 26.0.0-beta.8 (TBD)
+
+
 ## rust-oracledb 26.0.0-beta.7 (December 17, 2026)
 
 1.  Added support for [token authentication](#tokenauth)
