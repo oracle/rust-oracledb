@@ -34,11 +34,9 @@ mod session_info;
 
 use crate::client::Client;
 use crate::constants;
-use crate::db_value::PendingDbValue;
 use crate::error::Error;
 use crate::packet::Packet;
 use crate::read_buffer::ReadBuffer;
-use crate::row::DbRow;
 use crate::row_sink::RowSink;
 use crate::statement::CachedStatement;
 use crate::wire_value::WireValue;
@@ -56,8 +54,6 @@ pub(crate) struct Response {
     edition: Option<String>,
     current_schema: Option<String>,
     warning: Option<String>,
-    rows: Option<Vec<DbRow>>,
-    pending_values: Vec<Option<PendingDbValue>>,
     bit_vector: Option<Vec<u8>>,
     num_columns: usize,
     call_status: u32,
@@ -329,8 +325,6 @@ impl Response {
             edition: None,
             current_schema: None,
             warning: None,
-            rows: None,
-            pending_values: Vec::new(),
             bit_vector: None,
             num_columns: 0,
             call_status: 0,
@@ -419,11 +413,6 @@ impl Response {
         self.num_columns = num_columns;
     }
 
-    /// Takes the rows from the response and returns them.
-    pub(crate) fn take_rows(&mut self) -> Option<Vec<DbRow>> {
-        self.rows.take()
-    }
-
     /// Takes the session info from the response and returns it.
     pub(crate) fn take_session_info(&mut self) -> Option<SessionInfo> {
         self.session_info.take()
@@ -438,17 +427,6 @@ impl Response {
     /// Preserves row and pending-value order when combining executions or
     /// fetches.
     pub(crate) fn transfer_info(&mut self, other_resp: &mut Response) {
-        if self.rows.is_none() {
-            self.rows = other_resp.take_rows();
-        } else if let Some(mut other_rows) = other_resp.take_rows() {
-            let mut final_rows = self.rows.take().unwrap();
-            other_rows.append(&mut final_rows);
-            self.rows = Some(other_rows);
-        }
-        let mut pending_values =
-            std::mem::take(&mut other_resp.pending_values);
-        pending_values.append(&mut self.pending_values);
-        self.pending_values = pending_values;
         if let Some(error_info) = self.error_info.as_mut()
             && let Some(other_error_info) = other_resp.error_info.as_mut()
         {

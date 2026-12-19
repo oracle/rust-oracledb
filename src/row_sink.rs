@@ -38,7 +38,6 @@ use crate::db_value::DbValue;
 use crate::db_value::PendingDbValue;
 use crate::error::Error;
 use crate::metadata::Metadata;
-use crate::row::DbRow;
 use crate::row::Row;
 use crate::wire_value::WireValue;
 
@@ -181,12 +180,35 @@ pub(crate) trait RowSink {
 /// applications.
 pub(crate) struct DefaultRowSink {
     core: RowSinkCore,
-    rows: Vec<DbRow>,
-    last_row: Option<DbRow>,
+    rows: Vec<Vec<Option<DbValue>>>,
+    last_row: Option<Vec<Option<DbValue>>>,
     pending_values: Vec<Option<PendingDbValue>>,
 }
 
 impl DefaultRowSink {
+    /// Clone a single column value to allow for duplicated data values sent by
+    /// the database. Note that database objects, cursors and LOBs are simply
+    /// nullified since they cannot be cloned and cannot be duplicated.
+    fn clone_value(value: &Option<DbValue>) -> Option<DbValue> {
+        match value {
+            Some(DbValue::Array(v)) => {
+                Some(DbValue::Array(v.iter().map(Self::clone_value).collect()))
+            }
+            Some(DbValue::BinaryDouble(v)) => Some(DbValue::BinaryDouble(*v)),
+            Some(DbValue::BinaryFloat(v)) => Some(DbValue::BinaryFloat(*v)),
+            Some(DbValue::Boolean(v)) => Some(DbValue::Boolean(*v)),
+            Some(DbValue::Bytes(v)) => Some(DbValue::Bytes(v.clone())),
+            Some(DbValue::IntervalDS(v)) => Some(DbValue::IntervalDS(*v)),
+            Some(DbValue::IntervalYM(v)) => Some(DbValue::IntervalYM(*v)),
+            Some(DbValue::Json(v)) => Some(DbValue::Json(v.clone())),
+            Some(DbValue::Number(v)) => Some(DbValue::Number(*v)),
+            Some(DbValue::String(v)) => Some(DbValue::String(v.clone())),
+            Some(DbValue::Timestamp(v)) => Some(DbValue::Timestamp(*v)),
+            Some(DbValue::Vector(v)) => Some(DbValue::Vector(v.clone())),
+            _ => None,
+        }
+    }
+
     /// Returns the metadata for the columns being fetched.
     pub(crate) fn get_metadata(&self) -> &[Metadata] {
         self.core.get_metadata()
@@ -212,7 +234,10 @@ impl DefaultRowSink {
         if end_of_fetch {
             self.last_row = None;
         } else {
-            self.last_row = self.rows.last().cloned();
+            self.last_row = self
+                .rows
+                .last()
+                .map(|r| r.iter().map(Self::clone_value).collect());
         }
         let metadata = self.core.metadata.as_ref().unwrap();
         if !self.pending_values.is_empty() {
@@ -225,12 +250,11 @@ impl DefaultRowSink {
             for row in self.rows.iter_mut() {
                 for (column_index, column_metadata) in &pending_columns {
                     if let Some(Some(value)) = pending_values.next() {
-                        row.finalize_column(
-                            *column_index,
-                            client_ref,
-                            value,
-                            column_metadata,
-                        )?;
+                        row[*column_index] =
+                            Some(value.try_into_db_value(
+                                client_ref,
+                                column_metadata,
+                            )?);
                     }
                 }
             }
@@ -284,7 +308,7 @@ impl RowSink for DefaultRowSink {
             } else if column_data.is_duplicated() {
                 let last_row =
                     self.rows.last().or(self.last_row.as_ref()).unwrap();
-                row.push(last_row.clone_column(column_num));
+                row.push(Self::clone_value(&last_row[column_num]));
             } else {
                 row.push(Some(DbValue::from_wire_value(
                     column_data,
@@ -293,7 +317,7 @@ impl RowSink for DefaultRowSink {
                 )?));
             }
         }
-        self.rows.push(DbRow::new(row));
+        self.rows.push(row);
         Ok(())
     }
 

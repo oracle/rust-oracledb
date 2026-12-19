@@ -53,7 +53,9 @@ pub enum ErrorKind {
     IfileCycleDetected(String, String),
     IntegerTooLarge(usize, usize),
     InternalError(String),
+    InvalidAssociativeArrayIndex(i32),
     InvalidBindName(String),
+    InvalidCollectionIndex(usize),
     InvalidColumnIndex(usize),
     InvalidColumnName(String),
     InvalidConnectString(String, String),
@@ -280,11 +282,17 @@ impl fmt::Display for Error {
             ErrorKind::InternalError(error) => {
                 write!(fmt, "internal error: {error}",)?
             }
+            ErrorKind::InvalidAssociativeArrayIndex(index) => {
+                write!(fmt, "key {index} not found in associative array")?
+            }
             ErrorKind::InvalidBindName(name) => write!(
                 fmt,
                 "no bind placeholder named \":{name}\" was found \
                  in the SQL text"
             )?,
+            ErrorKind::InvalidCollectionIndex(key) => {
+                write!(fmt, "index {key} not found in collection")?
+            }
             ErrorKind::InvalidColumnIndex(index) => {
                 write!(fmt, "invalid column index {} (zero-based)", index)?
             }
@@ -632,8 +640,16 @@ impl Error {
         Error::new(ErrorKind::InternalError(message.into()), None)
     }
 
+    pub(crate) fn invalid_associative_array_index(index: i32) -> Error {
+        Error::new(ErrorKind::InvalidAssociativeArrayIndex(index), None)
+    }
+
     pub(crate) fn invalid_bind_name(name: &str) -> Error {
         Error::new(ErrorKind::InvalidBindName(name.to_string()), None)
+    }
+
+    pub(crate) fn invalid_collection_index(index: usize) -> Error {
+        Error::new(ErrorKind::InvalidCollectionIndex(index), None)
     }
 
     pub(crate) fn invalid_column_index(index: usize) -> Error {

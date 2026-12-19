@@ -54,7 +54,6 @@ use crate::read_buffer::FromBuf;
 use crate::read_buffer::FromBufFallible;
 use crate::read_buffer::ReadBuffer;
 use crate::row::ColumnData;
-use crate::row::DbRow;
 use crate::rowid::Rowid;
 use crate::rowid::convert_logical_rowid;
 use crate::statement::CachedStatement;
@@ -65,7 +64,7 @@ use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
 
 pub enum DbValue {
-    Array(DbRow),
+    Array(Vec<Option<DbValue>>),
     AssociativeArray(AssociativeArray),
     BinaryDouble(f64),
     BinaryFloat(f32),
@@ -78,7 +77,6 @@ pub enum DbValue {
     Json(JsonValue),
     NestedTable(NestedTable),
     Number(OracleNumber),
-    Rowid(Rowid),
     String(String),
     Timestamp(OracleTimestamp),
     Varray(Varray),
@@ -150,7 +148,7 @@ impl DbValue {
                     .into_iter()
                     .map(|v| Self::from_wire_value_opt(v, client, metadata))
                     .collect::<Result<_, _>>()?;
-                Ok(Self::Array(DbRow::new(values)))
+                Ok(Self::Array(values))
             }
             WireValue::BinaryDouble(v) => Ok(Self::BinaryDouble(v)),
             WireValue::BinaryFloat(v) => Ok(Self::BinaryFloat(v)),
@@ -238,7 +236,6 @@ impl DbValue {
             Self::Json(_) => "json",
             Self::NestedTable(_) => "nested table",
             Self::Number(_) => "number",
-            Self::Rowid(_) => "rowid",
             Self::String(_) => "string",
             Self::Timestamp(_) => "timestamp",
             Self::Varray(_) => "varray",
@@ -276,9 +273,6 @@ impl fmt::Debug for DbValue {
                 f.debug_tuple("NestedTable").field(v).finish()
             }
             Self::Number(v) => f.debug_tuple("Number").field(v).finish(),
-            Self::Rowid(v) => {
-                f.debug_tuple("Rowid").field(&v.to_string()).finish()
-            }
             Self::String(v) => crate::utils::string_debug_fmt(f, "String", v),
             Self::Timestamp(v) => {
                 f.debug_tuple("Timestamp").field(&v.to_string()).finish()
@@ -308,12 +302,14 @@ pub trait FromDbValue<'a> {
         Self: Sized,
     {
         match column_data {
-            ColumnData::Borrowed(Some(DbValue::Array(db_array))) => {
-                db_array.transform_ref::<Self>()
-            }
-            ColumnData::Owned(Some(DbValue::Array(db_array))) => {
-                db_array.transform_owned::<Self>()
-            }
+            ColumnData::Borrowed(Some(DbValue::Array(db_array))) => db_array
+                .iter()
+                .map(|v| <Self>::from_db_value(ColumnData::Borrowed(v)))
+                .collect(),
+            ColumnData::Owned(Some(DbValue::Array(db_array))) => db_array
+                .into_iter()
+                .map(|v| <Self>::from_db_value(ColumnData::Owned(v)))
+                .collect(),
             _ => Err(Self::unsupported_conversion(column_data)),
         }
     }
@@ -452,8 +448,6 @@ impl<'a> FromDbValue<'a> for String {
         match column_data {
             ColumnData::Borrowed(Some(DbValue::String(v))) => Ok(v.into()),
             ColumnData::Owned(Some(DbValue::String(v))) => Ok(v),
-            ColumnData::Borrowed(Some(DbValue::Rowid(v))) => Ok(v.to_string()),
-            ColumnData::Owned(Some(DbValue::Rowid(v))) => Ok(v.to_string()),
             ColumnData::Borrowed(Some(DbValue::Number(v))) => {
                 Ok(v.to_string())
             }

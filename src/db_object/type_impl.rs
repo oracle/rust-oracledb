@@ -841,11 +841,6 @@ impl DbObjectType {
         self.set_body(body)
     }
 
-    /// Returns shared attribute metadata for object rows.
-    pub(super) fn shared_attributes(&self) -> &Arc<Vec<Metadata>> {
-        &self.body().attrs
-    }
-
     /// Returns the type version used in metadata descriptors.
     pub(crate) fn version(&self) -> u16 {
         self.body().version

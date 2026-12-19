@@ -45,8 +45,6 @@ use crate::read_buffer::FromBuf;
 use crate::read_buffer::ReadBuffer;
 use crate::read_buffer::WireBytes;
 use crate::row::ColumnData;
-use crate::row::DbRow;
-use crate::row::Row;
 use crate::write_buffer::ToBuf;
 use crate::write_buffer::WriteBuffer;
 
@@ -63,7 +61,7 @@ const TTC_OBJ_NO_PREFIX_SEG: u8 = 0x04;
 #[derive(Debug)]
 pub struct AssociativeArray {
     db_object_type: Arc<DbObjectType>,
-    data: DbRow,
+    data: Vec<Option<DbValue>>,
     indices: Vec<i32>,
 }
 
@@ -71,36 +69,31 @@ pub struct AssociativeArray {
 #[derive(Debug)]
 pub struct DbObject {
     db_object_type: Arc<DbObjectType>,
-    data: Row,
+    data: Vec<Option<DbValue>>,
 }
 
 /// A database nested table.
 #[derive(Debug)]
 pub struct NestedTable {
     db_object_type: Arc<DbObjectType>,
-    data: DbRow,
+    data: Vec<Option<DbValue>>,
 }
 
 /// A variable-size array with a declared maximum size.
 #[derive(Debug)]
 pub struct Varray {
     db_object_type: Arc<DbObjectType>,
-    data: DbRow,
+    data: Vec<Option<DbValue>>,
 }
 
 impl AssociativeArray {
     /// Inserts a key and value in sorted order or replaces an existing value.
-    fn insert_value(
-        &mut self,
-        key: i32,
-        value: Option<DbValue>,
-    ) -> Result<(), Error> {
+    fn insert_value(&mut self, key: i32, value: Option<DbValue>) {
         match self.indices.binary_search(&key) {
-            Ok(position) => self.data.set(position, value),
+            Ok(position) => self.data[position] = value,
             Err(position) => {
                 self.indices.insert(position, key);
                 self.data.insert(position, value);
-                Ok(())
             }
         }
     }
@@ -108,7 +101,7 @@ impl AssociativeArray {
     /// Creates a new associative array of the specified type.
     fn new(
         db_object_type: &Arc<DbObjectType>,
-        data: DbRow,
+        data: Vec<Option<DbValue>>,
         indices: Vec<i32>,
     ) -> Self {
         Self { db_object_type: Arc::clone(db_object_type), data, indices }
@@ -116,16 +109,14 @@ impl AssociativeArray {
 
     /// Resolves an existing key to its position in storage.
     fn position(&self, key: i32) -> Result<usize, Error> {
-        self.indices.binary_search(&key).map_err(|_| {
-            Error::out_of_range(format!(
-                "associative-array key {key} does not exist"
-            ))
-        })
+        self.indices
+            .binary_search(&key)
+            .map_err(|_| Error::invalid_associative_array_index(key))
     }
 
     /// Creates an empty collection of the specified type.
     pub(super) fn new_empty(db_object_type: &Arc<DbObjectType>) -> Self {
-        Self::new(db_object_type, DbRow::new(Vec::new()), Vec::new())
+        Self::new(db_object_type, Vec::new(), Vec::new())
     }
 
     /// Returns the type describing this collection.
@@ -138,9 +129,8 @@ impl AssociativeArray {
         &'a self,
         key: i32,
     ) -> Result<T, Error> {
-        T::from_db_value(ColumnData::Borrowed(
-            self.data.get(self.position(key)?)?,
-        ))
+        let index = self.position(key)?;
+        T::from_db_value(ColumnData::Borrowed(&self.data[index]))
     }
 
     /// Returns the keys in ascending order.
@@ -155,12 +145,14 @@ impl AssociativeArray {
         value: impl ToDbValue,
     ) -> Result<(), Error> {
         let checked = checked_element_value(&self.db_object_type, value)?;
-        self.insert_value(key, checked)
+        self.insert_value(key, checked);
+        Ok(())
     }
 
     /// Inserts or replaces a NULL at the specified key.
     pub fn insert_null(&mut self, key: i32) -> Result<(), Error> {
-        self.insert_value(key, None)
+        self.insert_value(key, None);
+        Ok(())
     }
 
     /// Removes an existing key and its value.
@@ -220,13 +212,20 @@ where
     type Error = Error;
 
     fn try_from(source: AssociativeArray) -> Result<Self, Self::Error> {
-        source.data.transform_owned()
+        source
+            .data
+            .into_iter()
+            .map(|v| <T>::from_db_value(ColumnData::Owned(v)))
+            .collect()
     }
 }
 
 impl DbObject {
     /// Creates a new database object.
-    fn new(db_object_type: &Arc<DbObjectType>, data: Row) -> Self {
+    fn new(
+        db_object_type: &Arc<DbObjectType>,
+        data: Vec<Option<DbValue>>,
+    ) -> Self {
         Self { db_object_type: Arc::clone(db_object_type), data }
     }
 
@@ -238,16 +237,15 @@ impl DbObject {
     /// Encodes an object after bind validation has succeeded.
     pub(crate) fn encode(&self) -> Result<WriteBuffer, Error> {
         let mut writer = DbObjectWriteBuffer::new();
-        writer.encode_image(&self.db_object_type, self.data.values(), &[])?;
+        writer.encode_image(&self.db_object_type, &self.data, &[])?;
         Ok(writer.buf)
     }
 
     /// Creates an object with one NULL value per attribute.
     pub(super) fn new_empty(db_object_type: &Arc<DbObjectType>) -> Self {
-        let metadata = db_object_type.shared_attributes();
+        let metadata = db_object_type.attributes();
         let values = (0..metadata.len()).map(|_| None).collect();
-        let row = Row::new(metadata, DbRow::new(values));
-        Self::new(db_object_type, row)
+        Self::new(db_object_type, values)
     }
 
     /// Returns an object attribute by name.
@@ -255,7 +253,9 @@ impl DbObject {
         &'a self,
         name: &str,
     ) -> Result<T, Error> {
-        self.data.get(name)
+        let attributes = self.db_object_type.attributes();
+        let index = name.resolve(attributes)?;
+        <T>::from_db_value(ColumnData::Borrowed(&self.data[index]))
     }
 
     /// Sets an attribute by name.
@@ -272,13 +272,15 @@ impl DbObject {
         let index = name.resolve(attributes)?;
         let metadata = &attributes[index];
         metadata.check_full_compatibility_and_encoding(&value)?;
-        self.data.set(index, value.into_db_value())
+        self.data[index] = value.into_db_value();
+        Ok(())
     }
 
     /// Sets an attribute to NULL by name.
     pub fn set_null(&mut self, name: &str) -> Result<(), Error> {
         let index = name.resolve(self.db_object_type.attributes())?;
-        self.data.set(index, None)
+        self.data[index] = None;
+        Ok(())
     }
 
     /// Transfers an attribute by name to the caller, replacing it with NULL.
@@ -286,7 +288,9 @@ impl DbObject {
         &'a mut self,
         name: &str,
     ) -> Result<T, Error> {
-        self.data.take(name)
+        let attributes = self.db_object_type.attributes();
+        let index = name.resolve(attributes)?;
+        <T>::from_db_value(ColumnData::Owned(self.data[index].take()))
     }
 }
 
@@ -327,13 +331,16 @@ impl ToDbValue for DbObject {
 
 impl NestedTable {
     /// Creates a new nested table of the specified type.
-    fn new(db_object_type: &Arc<DbObjectType>, data: DbRow) -> Self {
+    fn new(
+        db_object_type: &Arc<DbObjectType>,
+        data: Vec<Option<DbValue>>,
+    ) -> Self {
         Self { db_object_type: Arc::clone(db_object_type), data }
     }
 
     /// Creates an empty nested table of the specified type.
     pub(super) fn new_empty(db_object_type: &Arc<DbObjectType>) -> Self {
-        Self::new(db_object_type, DbRow::new(Vec::new()))
+        Self::new(db_object_type, Vec::new())
     }
 
     /// Returns the type describing this collection.
@@ -346,7 +353,7 @@ impl NestedTable {
         &'a self,
         index: usize,
     ) -> Result<T, Error> {
-        T::from_db_value(ColumnData::Borrowed(self.data.get(index)?))
+        get_element_value::<'a, T>(&self.data, index)
     }
 
     /// Appends a value, copying borrowed strings and byte slices.
@@ -368,12 +375,12 @@ impl NestedTable {
         value: impl ToDbValue,
     ) -> Result<(), Error> {
         let checked = checked_element_value(&self.db_object_type, value)?;
-        self.data.set(index, checked)
+        set_element_value(&mut self.data, index, checked)
     }
 
     /// Replaces an existing element with NULL.
     pub fn set_null(&mut self, index: usize) -> Result<(), Error> {
-        self.data.set(index, None)
+        set_element_value(&mut self.data, index, None)
     }
 }
 
@@ -421,13 +428,20 @@ where
     type Error = Error;
 
     fn try_from(source: NestedTable) -> Result<Self, Self::Error> {
-        source.data.transform_owned()
+        source
+            .data
+            .into_iter()
+            .map(|v| <T>::from_db_value(ColumnData::Owned(v)))
+            .collect()
     }
 }
 
 impl Varray {
     /// Creates a new varray of the specified type.
-    fn new(db_object_type: &Arc<DbObjectType>, data: DbRow) -> Self {
+    fn new(
+        db_object_type: &Arc<DbObjectType>,
+        data: Vec<Option<DbValue>>,
+    ) -> Self {
         Self { db_object_type: Arc::clone(db_object_type), data }
     }
 
@@ -443,7 +457,7 @@ impl Varray {
 
     /// Creates an empty collection of the specified type.
     pub(super) fn new_empty(db_object_type: &Arc<DbObjectType>) -> Self {
-        Self::new(db_object_type, DbRow::new(Vec::new()))
+        Self::new(db_object_type, Vec::new())
     }
 
     /// Returns the type describing this collection.
@@ -456,7 +470,7 @@ impl Varray {
         &'a self,
         index: usize,
     ) -> Result<T, Error> {
-        T::from_db_value(ColumnData::Borrowed(self.data.get(index)?))
+        get_element_value::<'a, T>(&self.data, index)
     }
 
     /// Appends a value, copying borrowed strings and byte slices.
@@ -477,12 +491,12 @@ impl Varray {
         value: impl ToDbValue,
     ) -> Result<(), Error> {
         let checked = checked_element_value(&self.db_object_type, value)?;
-        self.data.set(index, checked)
+        set_element_value(&mut self.data, index, checked)
     }
 
     /// Replaces an existing element with NULL.
     pub fn set_null(&mut self, index: usize) -> Result<(), Error> {
-        self.data.set(index, None)
+        set_element_value(&mut self.data, index, None)
     }
 }
 
@@ -530,7 +544,11 @@ where
     type Error = Error;
 
     fn try_from(source: Varray) -> Result<Self, Self::Error> {
-        source.data.transform_owned()
+        source
+            .data
+            .into_iter()
+            .map(|v| <T>::from_db_value(ColumnData::Owned(v)))
+            .collect()
     }
 }
 
@@ -545,6 +563,30 @@ fn checked_element_value(
         .unwrap()
         .check_full_compatibility_and_encoding(&value)?;
     Ok(value.into_db_value())
+}
+
+/// Returns the value at the index as the requested type.
+fn get_element_value<'a, T: FromDbValue<'a>>(
+    data: &'a [Option<DbValue>],
+    index: usize,
+) -> Result<T, Error> {
+    T::from_db_value(ColumnData::Borrowed(
+        data.get(index)
+            .ok_or_else(|| Error::invalid_collection_index(index))?,
+    ))
+}
+
+/// Sets the value at the index to the requested value.
+fn set_element_value(
+    data: &mut [Option<DbValue>],
+    index: usize,
+    value: Option<DbValue>,
+) -> Result<(), Error> {
+    let element_value = data
+        .get_mut(index)
+        .ok_or_else(|| Error::invalid_collection_index(index))?;
+    *element_value = value;
+    Ok(())
 }
 
 /// Holds an object or collection image until its type has been resolved.
@@ -590,7 +632,7 @@ impl DbObjectWriteBuffer {
     fn encode_body(
         &mut self,
         db_object_type: &DbObjectType,
-        values: &DbRow,
+        values: &[Option<DbValue>],
         indices: &[i32],
     ) -> Result<(), Error> {
         if let Some(metadata) = db_object_type.element_metadata() {
@@ -621,7 +663,7 @@ impl DbObjectWriteBuffer {
     fn encode_image(
         &mut self,
         db_object_type: &DbObjectType,
-        values: &DbRow,
+        values: &[Option<DbValue>],
         indices: &[i32],
     ) -> Result<(), Error> {
         let start = self.buf.len();
@@ -739,15 +781,11 @@ impl DbObjectWriteBuffer {
                 if in_collection {
                     self.write_nested_image(
                         &value.db_object_type,
-                        value.data.values(),
+                        &value.data,
                         &[],
                     )
                 } else {
-                    self.encode_body(
-                        &value.db_object_type,
-                        value.data.values(),
-                        &[],
-                    )
+                    self.encode_body(&value.db_object_type, &value.data, &[])
                 }
             }
             DbValue::AssociativeArray(value) => self.write_nested_image(
@@ -794,7 +832,7 @@ impl DbObjectWriteBuffer {
     fn write_nested_image(
         &mut self,
         db_object_type: &DbObjectType,
-        values: &DbRow,
+        values: &[Option<DbValue>],
         indices: &[i32],
     ) -> Result<(), Error> {
         let mut child = Self::new();
@@ -835,19 +873,16 @@ impl<'buf> DbObjectReadBuffer<'buf> {
             if db_object_type.is_associative_array() {
                 Ok(DbValue::AssociativeArray(AssociativeArray::new(
                     db_object_type,
-                    DbRow::new(values),
+                    values,
                     indices,
                 )))
             } else if db_object_type.is_nested_table() {
                 Ok(DbValue::NestedTable(NestedTable::new(
                     db_object_type,
-                    DbRow::new(values),
+                    values,
                 )))
             } else {
-                Ok(DbValue::Varray(Varray::new(
-                    db_object_type,
-                    DbRow::new(values),
-                )))
+                Ok(DbValue::Varray(Varray::new(db_object_type, values)))
             }
         } else {
             for metadata in db_object_type.attributes() {
@@ -857,11 +892,7 @@ impl<'buf> DbObjectReadBuffer<'buf> {
                     client_ref,
                 )?);
             }
-            let row = Row::new(
-                db_object_type.shared_attributes(),
-                DbRow::new(values),
-            );
-            Ok(DbValue::DbObject(DbObject::new(db_object_type, row)))
+            Ok(DbValue::DbObject(DbObject::new(db_object_type, values)))
         }
     }
 

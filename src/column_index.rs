@@ -39,8 +39,12 @@ pub trait ColumnIndex {
 }
 
 impl ColumnIndex for usize {
-    fn resolve(&self, _column_info: &[Metadata]) -> Result<usize, Error> {
-        Ok(*self)
+    fn resolve(&self, column_info: &[Metadata]) -> Result<usize, Error> {
+        if *self < column_info.len() {
+            Ok(*self)
+        } else {
+            Err(Error::invalid_column_index(*self))
+        }
     }
 }
 
